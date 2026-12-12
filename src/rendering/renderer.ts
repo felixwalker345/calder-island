@@ -9,6 +9,10 @@ import { DEEP_SEA, bakeTerrain, coastPath, makeCoastTable } from './terrain';
 import { makeTreeSprite, type Sprite } from './sprites';
 import { SkinkRig, drawEgg } from './skinkRig';
 import { INK, mulberry } from './color';
+import { bakeHabitatMask, type HabitatMask } from './habitatMask';
+
+const TARGETS = ['woodland', 'grassland', 'uplands', 'wetland'] as const;
+type TargetHabitat = typeof TARGETS[number];
 
 export interface Camera { x: number; y: number; z: number; tx: number; ty: number; tz: number }
 interface Tuft { x: number; y: number; h: number; n: number; pal: number; ph: number; fl: number }
@@ -28,6 +32,11 @@ export class Renderer {
   selectedId: number | null = null;
   follow = false;
   rigs = new Map<number, SkinkRig>();
+  /** Set while the player is choosing a habitat for an intervention. */
+  target: string | null = null;
+  hoverHabitat: string | null = null;
+  private masks = new Map<number, HabitatMask>();
+  private flashes: { habitats: readonly string[]; t0: number }[] = [];
   private g: CanvasRenderingContext2D;
   private terrain: HTMLCanvasElement;
   private sprites: Sprite[];
@@ -73,6 +82,43 @@ export class Renderer {
     const w = this.toWorld(sx, sy); let best: number | null = null;
     for (const r of this.rigs.values()) if (!r.dead && r.hits(w.x, w.y, 8 / this.cam.z)) best = r.id;
     return best;
+  }
+
+  /** Brief glow over the habitat an intervention just landed on (the whole island when null). */
+  flash(habitat: string | null, _kind?: string): void {
+    this.flashes.push({ habitats: habitat ? [habitat] : TARGETS, t0: performance.now() / 1000 });
+  }
+  private mask(h: string): HabitatMask {
+    const code = HAB[h as TargetHabitat];
+    let m = this.masks.get(code);
+    if (!m) { m = bakeHabitatMask(this.isl, code); this.masks.set(code, m); }
+    return m;
+  }
+  /** Fill under trees and skinks; the inked outline goes on top (see drawTargetEdges). */
+  private drawTargetFill(g: CanvasRenderingContext2D, t: number): void {
+    const isl = this.isl;
+    g.save(); g.imageSmoothingEnabled = true;
+    if (this.target && this.hoverHabitat) {
+      g.globalAlpha = 0.32 + 0.08 * Math.sin(t * 3.2);
+      g.drawImage(this.mask(this.hoverHabitat).fill, 0, 0, isl.width, isl.height);
+    }
+    this.flashes = this.flashes.filter(f => t - f.t0 < 1.6);
+    for (const f of this.flashes) {
+      const k = (t - f.t0) / 1.6; g.globalAlpha = 0.45 * Math.sin(Math.PI * Math.min(1, k * 1.4)) * (1 - k);
+      for (const h of f.habitats) g.drawImage(this.mask(h).fill, 0, 0, isl.width, isl.height);
+    }
+    g.restore();
+  }
+  private drawTargetEdges(g: CanvasRenderingContext2D, t: number): void {
+    if (!this.target) return;
+    const isl = this.isl;
+    g.save(); g.imageSmoothingEnabled = true;
+    for (const h of TARGETS) {
+      const on = h === this.hoverHabitat;
+      g.globalAlpha = on ? 0.85 : 0.22 + 0.1 * Math.sin(t * 2);
+      g.drawImage(this.mask(h).edge, 0, 0, isl.width, isl.height);
+    }
+    g.restore();
   }
 
   private setupAmbient(): void {
@@ -142,6 +188,7 @@ export class Renderer {
     const v = { x0: cam.x - (cw / 2 + this.offX) / z - 60, x1: cam.x + (cw / 2 - this.offX) / z + 60, y0: cam.y - (ch / 2 + this.offY) / z - 60, y1: cam.y + (ch / 2 - this.offY) / z + 90 };
     const vis = (x: number, y: number) => x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1;
     g.imageSmoothingQuality = 'high'; g.drawImage(this.terrain, 0, 0, isl.width, isl.height);
+    if (this.target || this.flashes.length) this.drawTargetFill(g, t);
 
     // sea marks and glints
     g.lineCap = 'round'; g.lineWidth = 1.5;
@@ -202,6 +249,7 @@ export class Renderer {
     }
     // particles
     for (let i = this.bits.length - 1; i >= 0; i--) { const c = this.bits[i]; c.life -= dt; if (c.life <= 0) { this.bits.splice(i, 1); continue; } c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 30 * dt; g.fillStyle = `rgba(${c.c},${Math.min(1, c.life * 1.5)})`; g.fillRect(c.x, c.y, 1.4, 1.4); }
+    this.drawTargetEdges(g, t);
     // butterflies
     for (const b of this.flies) {
       b.ph += dt * 14; b.vx += (Math.random() - 0.5) * 80 * dt; b.vy += (Math.random() - 0.5) * 80 * dt; b.vx *= 0.98; b.vy *= 0.98;

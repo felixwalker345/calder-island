@@ -3,6 +3,8 @@ import { Game, type UiState } from '../core/game';
 import { Toolbar } from './Toolbar';
 import { Inspector } from './Inspector';
 import { PopulationCard } from './PopulationCard';
+import { FieldKit } from './FieldKit';
+import { SandboxPanel } from './SandboxPanel';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -24,6 +26,8 @@ export function App() {
 
   // keep the island clear of the inspector panel
   const wide = useWide();
+  const [sandboxOpen, setSandboxOpen] = useState(false);
+  const inspecting = ui.selectedId != null;
   useLayoutEffect(() => {
     if (!game) return;
     const open = ui.selectedId != null;
@@ -39,8 +43,10 @@ export function App() {
           <h1>Wren Island</h1>
           <p><b>{cap(ui.season)}, day {ui.dayOfSeason}</b> · year {ui.year}</p>
         </div>
-        <Toolbar game={game} ui={ui} />
-        {ui.selectedId != null && <Inspector game={game} ui={ui} />}
+        <Toolbar game={game} ui={ui} sandboxOpen={sandboxOpen} toggleSandbox={() => setSandboxOpen(o => !o)} />
+        {inspecting && <Inspector game={game} ui={ui} />}
+        {ui.mode === 'sandbox' && sandboxOpen && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} />}
+        {!ui.extinct && (wide || !inspecting) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
         <PopulationCard ui={ui} />
         <div className="toasts" aria-live="polite">{ui.toasts.map(t => <div key={t.id} className={'card toast ' + t.tone}>{t.text}</div>)}</div>
         {ui.extinct && (

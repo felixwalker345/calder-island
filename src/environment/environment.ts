@@ -44,7 +44,16 @@ export interface EnvState {
   interventionCooldownUntil: Record<InterventionKind, number>;
   /** Cells set alight by each active wildfire, by event id. */
   burning: Record<number, number[]>;
+  /**
+   * Sandbox climate dial: degrees C added to the island temperature and a
+   * fractional change in rainfall (-0.5 = half the rain). Optional so older
+   * saves load; 0 when absent.
+   */
+  bias?: ClimateBias;
 }
+
+export interface ClimateBias { temp: number; rain: number }
+export const CLIMATE_BIAS_LIMITS = { temp: [-6, 6] as [number, number], rain: [-0.8, 1.5] as [number, number] };
 
 export interface SavedEnvironment {
   version: 1;
@@ -125,6 +134,7 @@ export class IslandEnvironment implements EnvironmentModel {
         interventions: [],
         interventionCooldownUntil: record(Object.keys(INTERVENTIONS) as InterventionKind[], () => -Infinity),
         burning: {},
+        bias: { temp: 0, rain: 0 },
       };
       this.updateClimate();
       // settle habitats into the season so the first frame is not out of season
@@ -386,6 +396,27 @@ export class IslandEnvironment implements EnvironmentModel {
     return out;
   }
 
+  // ------------------------------------------------------------------ sandbox
+
+  /** Sandbox only: shift the island's temperature (deg C) and rainfall (fraction). Clamped to CLIMATE_BIAS_LIMITS. */
+  setClimateBias(b: Partial<ClimateBias>): ClimateBias {
+    const cur = this.climateBias;
+    const L = CLIMATE_BIAS_LIMITS;
+    this.s.bias = {
+      temp: clamp(b.temp ?? cur.temp, L.temp[0], L.temp[1]),
+      rain: clamp(b.rain ?? cur.rain, L.rain[0], L.rain[1]),
+    };
+    this.updateClimate();
+    return { ...this.s.bias };
+  }
+
+  get climateBias(): ClimateBias { return this.s.bias ?? { temp: 0, rain: 0 }; }
+
+  /** Sandbox only: set the intervention points directly (clamped to 0..max). */
+  setInterventionPoints(n: number): void {
+    this.s.points = clamp(n, 0, POINTS.max);
+  }
+
   // ------------------------------------------------------------------ reads for UI and tests
 
   get day(): number { return this.s.day; }
@@ -451,10 +482,13 @@ export class IslandEnvironment implements EnvironmentModel {
     if (clash && this.eventActive(clash)) return 0;
     const spec = EVENTS[kind];
     let rate = spec.baseRate * spec.seasonFactor[s.season];
-    if (kind === 'drought') rate *= 1 + 4 * Math.max(0, -s.climate.rain);
-    if (kind === 'heavyRain') rate *= 1 + 4 * Math.max(0, s.climate.rain);
-    if (kind === 'heatwave') rate *= 1 + 0.5 * Math.max(0, s.climate.temp);
-    if (kind === 'coldSnap') rate *= 1 + 0.5 * Math.max(0, -s.climate.temp);
+    // A drier or hotter island (drift or the sandbox dial) brings more of the matching extremes.
+    const bias = this.climateBias;
+    const wet = s.climate.rain + bias.rain * 0.5, warm = s.climate.temp + bias.temp;
+    if (kind === 'drought') rate *= 1 + 4 * Math.max(0, -wet);
+    if (kind === 'heavyRain') rate *= 1 + 4 * Math.max(0, wet);
+    if (kind === 'heatwave') rate *= 1 + 0.5 * Math.max(0, warm);
+    if (kind === 'coldSnap') rate *= 1 + 0.5 * Math.max(0, -warm);
     if (kind === 'wildfire') {
       const g = s.habitats.grassland;
       const dryness = 1 - smoothstep(0.1, 0.4, g.moisture);
@@ -566,8 +600,9 @@ export class IslandEnvironment implements EnvironmentModel {
   /** Island temperature and rainfall from season, weather, drift, events and cloud seeding. */
   private updateClimate(): void {
     const s = this.s;
-    let temp = baselineTemperature(s.day) + s.weather.temp + s.climate.temp;
-    let rain = baselineRainfall(s.day) * Math.max(0, 1 + s.weather.rain + s.climate.rain);
+    const bias = this.climateBias;
+    let temp = baselineTemperature(s.day) + s.weather.temp + s.climate.temp + bias.temp;
+    let rain = baselineRainfall(s.day) * Math.max(0, 1 + s.weather.rain + s.climate.rain) * (1 + bias.rain);
     for (const e of s.events) {
       const k = strength(e);
       if (e.kind === 'drought') { rain *= Math.pow(EVENT_EFFECTS.droughtRainMultiplier, k); temp += EVENT_EFFECTS.droughtTemp * k; }
