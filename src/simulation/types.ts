@@ -169,6 +169,8 @@ export interface SimConfig {
   mutationRate: number;
   /** Soft cap: crowding hazard rises above this. */
   softCap: number;
+  /** Optional dominant-allele frequencies for the founders (campaign scenarios). Default 0.5 at each locus. */
+  founderFreqs?: Partial<Record<'G' | 'L' | 'T', number>>;
 }
 
 export type SimEvent =
