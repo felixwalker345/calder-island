@@ -4,7 +4,9 @@
  */
 import { useState } from 'react';
 import type { Game, UiState } from '../core/game';
-import { SCENARIOS, isUnlocked, totalStars, type CampaignView, type ScenarioDef } from '../campaign';
+import { SCENARIOS, isUnlocked, scenarioById, totalStars, type CampaignView, type ScenarioDef } from '../campaign';
+import type { SaveSummary } from '../save';
+import { DAYS_PER_SEASON, DAYS_PER_YEAR } from '../simulation/types';
 
 // ------------------------------------------------------------------ small pieces
 
@@ -38,6 +40,7 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
         <div className="ts-plate">
           <h1>Wren Island</h1>
           <p className="ts-sub">A small island, one species of skink, and the slow work of evolution. You shape the island; the skinks do the rest.</p>
+          {ui.saved && <ContinueButton s={ui.saved} onClick={() => game.continueSaved()} />}
           <div className="ts-modes">
             <button className="mode" onClick={() => game.startSandbox()}>
               <svg className="mode-art" viewBox="0 0 64 48" aria-hidden="true">
@@ -56,6 +59,7 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
               {stars > 0 && <span className="mstar"><Leaf on />{stars} of {SCENARIOS.length * 3} leaves</span>}
             </button>
           </div>
+          {ui.saved && <p className="ts-note">Starting a new island or scenario replaces your saved island. Campaign leaves are always kept.</p>}
         </div>
       ) : (
         <div className="ts-plate ts-journal">
@@ -74,6 +78,23 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
         </div>
       )}
     </div>
+  );
+}
+
+const SEASON_NAMES = ['spring', 'summer', 'autumn', 'winter'];
+
+function ContinueButton({ s, onClick }: { s: SaveSummary; onClick: () => void }) {
+  const year = Math.floor(s.day / DAYS_PER_YEAR) + 1, season = SEASON_NAMES[Math.floor(s.day / DAYS_PER_SEASON) % 4];
+  const what = s.scenarioId ? scenarioById(s.scenarioId)?.title ?? 'Campaign scenario' : 'Sandbox island';
+  const when = new Date(s.savedAt);
+  const saved = isNaN(when.getTime()) ? '' : ` · saved ${when.toDateString() === new Date().toDateString() ? 'today' : when.toLocaleDateString()} at ${when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  return (
+    <button className="mode continue" onClick={onClick} autoFocus>
+      <span className="mt">Continue</span>
+      <span className="md">
+        <b>{what}</b> · {season} of year {year} · {s.extinct ? 'no skinks left' : `${s.population} skink${s.population === 1 ? '' : 's'}`}{saved}
+      </span>
+    </button>
   );
 }
 
@@ -222,7 +243,7 @@ export function LeaveDialog({ game, ui, onClose }: { game: Game; ui: UiState; on
     <div className="scrim" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="card modal leave" role="dialog" aria-modal="true" aria-labelledby="leave-h">
         <h2 id="leave-h">Leave this island?</h2>
-        <p>{inCampaign ? 'Your progress in this scenario will be lost.' : 'This island and its skinks will be lost.'}</p>
+        <p>Your {inCampaign ? 'scenario' : 'island'} is saved: choose Continue on the main menu to carry on. {ui.mode === 'campaign' ? 'Restarting the scenario' : 'A new island'} replaces the save.</p>
         <div className="row">
           <button className="secondary" autoFocus onClick={onClose}>Stay</button>
           <button className="secondary" onClick={() => { onClose(); game.restart(); }}>{ui.mode === 'campaign' ? 'Restart scenario' : 'New island'}</button>

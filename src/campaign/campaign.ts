@@ -25,6 +25,23 @@ export function readPopulation(sim: Simulation): PopulationReading {
 
 export interface CampaignNotice { title: string; text: string }
 
+/** JSON-safe CampaignRun state for saves. The scenario itself is looked up again by id. */
+export interface SavedCampaignRun {
+  scenarioId: ScenarioDef['id'];
+  status: CampaignStatus;
+  failure: string | null;
+  quizAnswer: number | null;
+  flags: string[];
+  marks: Record<string, PopulationReading>;
+  notices: CampaignNotice[];
+  latched: [string, ObjectiveStatus][];
+  current: [string, ObjectiveStatus][];
+  stepsRun: number;
+  lastDay: number;
+  pops: number[];
+  reading: PopulationReading;
+}
+
 export class CampaignRun {
   status: CampaignStatus = 'briefing';
   failure: string | null = null;
@@ -110,6 +127,28 @@ export class CampaignRun {
       scenario: this.def, status: this.status, day: Math.min(this.day, this.def.durationDays), daysLeft: this.daysLeft,
       objectives, stars: this.stars(), quizAnswer: this.quizAnswer, failure: this.failure,
     };
+  }
+
+  toJSON(): SavedCampaignRun {
+    return structuredClone({
+      scenarioId: this.def.id, status: this.status, failure: this.failure, quizAnswer: this.quizAnswer,
+      flags: [...this.flags], marks: this.marks, notices: this.notices,
+      latched: [...this.latched], current: [...this.current],
+      stepsRun: this.stepsRun, lastDay: this.lastDay, pops: this.pops, reading: this.reading,
+    });
+  }
+
+  /** Replace this run's progress with a saved one (same scenario, restored sim, env and log). */
+  load(s: SavedCampaignRun): void {
+    if (s.scenarioId !== this.def.id) throw new Error(`Saved campaign is for ${s.scenarioId}, not ${this.def.id}`);
+    const c = structuredClone(s);
+    this.status = c.status; this.failure = c.failure; this.quizAnswer = c.quizAnswer;
+    this.flags.clear(); for (const f of c.flags) this.flags.add(f);
+    for (const k of Object.keys(this.marks)) delete this.marks[k];
+    Object.assign(this.marks, c.marks);
+    this.notices = c.notices;
+    this.latched = new Map(c.latched); this.current = new Map(c.current);
+    this.stepsRun = c.stepsRun; this.lastDay = c.lastDay; this.pops = c.pops; this.reading = c.reading;
   }
 
   // ------------------------------------------------------------------ internals
