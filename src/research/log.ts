@@ -10,6 +10,7 @@
  */
 import { LOCI, LOCUS_INFO, populationStats, type Genotype, type Locus, type LocusGenotypeClass } from '../genetics';
 import type { EnvEventKind, Organism, SimEvent } from '../simulation/types';
+import { Journal } from './journal';
 
 export type LocusRecord<T> = Record<Locus, T>;
 export type GenotypeShares = Record<LocusGenotypeClass, number>;
@@ -64,6 +65,7 @@ const ENV_TITLE: Record<EnvEventKind, string> = {
 /** What the log needs from the simulation. */
 export interface ObservedSim {
   readonly organisms: readonly Organism[];
+  get(id: number | null | undefined): Organism | undefined;
   readonly stats: readonly { day: number; births: number; deaths: number }[];
   readonly events: readonly SimEvent[];
   readonly eventCount: number;
@@ -75,6 +77,8 @@ export class ResearchLog {
   readonly days: DaySample[] = [];
   readonly generations: GenerationRow[] = [];
   readonly moments: Moment[] = [];
+  /** Discoveries unlocked by what happens, with the evidence behind each. Replace via fromJSON when loading a save. */
+  journal = new Journal();
   /** Bumped on every change so React can re-render cheaply. */
   version = 0;
 
@@ -110,6 +114,7 @@ export class ResearchLog {
   get latest(): DaySample | undefined { return this.days[this.days.length - 1]; }
 
   private readEvent(e: SimEvent, sim: ObservedSim) {
+    this.journal.onEvent(e, sim, this.latest);
     if (e.kind === 'env') {
       const k = e.event.kind;
       const days = Math.max(1, Math.round(e.event.endDay - e.event.startDay));
@@ -148,6 +153,7 @@ export class ResearchLog {
       day, population: n, births, deaths, eggs, generation: gen, p, genotypes, dominantTrait,
       he: s.meanExpectedHeterozygosity, ho: s.meanObservedHeterozygosity, distinct: s.distinctGenotypes,
     });
+    this.journal.onDay(this.days[this.days.length - 1], this.days, sim);
 
     if (gen > this.maxGen) {
       for (let g = this.maxGen + 1; g <= gen; g++) this.moments.push({ day, kind: 'generation', title: `Generation ${g}`, detail: `The first skink of generation ${g} has hatched.` });

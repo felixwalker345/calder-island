@@ -7,9 +7,12 @@ import { DAYS_PER_SEASON, DAYS_PER_YEAR } from '../simulation/types';
 import { BirthDeathBars, CompareBars, Legend, TimeChart, pct, thin, type Marker, type Series } from './charts';
 import type { DaySample, GenerationRow, Moment, ResearchLog } from './log';
 import { Icon } from '../ui/icons';
+import { JournalTab } from './JournalTab';
+import type { EvidenceLink } from './journal';
 
-export type ResearchTab = 'population' | 'alleles' | 'genotypes' | 'traits' | 'diversity' | 'timeline';
+export type ResearchTab = 'journal' | 'population' | 'alleles' | 'genotypes' | 'traits' | 'diversity' | 'timeline';
 const TABS: { id: ResearchTab; label: string }[] = [
+  { id: 'journal', label: 'Journal' },
   { id: 'population', label: 'Population' },
   { id: 'alleles', label: 'Alleles' },
   { id: 'genotypes', label: 'Genotypes' },
@@ -59,6 +62,12 @@ export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog;
   const lo = days[0]?.day ?? 0, hi = days[days.length - 1]?.day ?? 0;
   const markers: Marker[] = log.moments.filter(m => (m.kind === 'event' || m.kind === 'generation') && m.day >= lo && m.day <= hi)
     .map(m => ({ x: m.day, kind: m.kind === 'event' ? 'env' : 'gen', title: m.title }));
+  const showEvidence = (l: EvidenceLink) => {
+    setRange('all'); setTab(l.tab);
+    if (l.locus) setLocus(l.locus);
+    setHoverX(l.day);
+  };
+  const unseen = tab === 'journal' ? 0 : log.journal.unseen;
   const common = {
     x: (d: DaySample) => d.day, xTicks: dayTicks, xFormat: dayLabel(hi - lo), xReadout: readDay,
     hoverX, onHoverX: setHoverX, markers,
@@ -74,9 +83,9 @@ export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog;
         <button className="r-close" aria-label="Close research notebook" title="Close (R)" onClick={onClose}><Icon.close /></button>
       </header>
       <nav className="r-tabs" role="tablist" aria-label="Research topics">
-        {TABS.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}
+        {TABS.map(t => <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}{t.id === 'journal' && unseen > 0 && <span className="j-dot" aria-label={`${unseen} new`} />}</button>)}
       </nav>
-      {tab !== 'timeline' && (
+      {tab !== 'timeline' && tab !== 'journal' && (
         <div className="r-filters">
           <div className="r-seg" role="group" aria-label="Time range">
             <button aria-pressed={range === 'all'} onClick={() => setRange('all')}>All time</button>
@@ -91,6 +100,7 @@ export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog;
       )}
       <div className="r-body" role="tabpanel">
         {!last ? <p className="r-empty">Records start on day one.</p> : <>
+          {tab === 'journal' && <JournalTab log={log} onShow={showEvidence} />}
           {tab === 'population' && <PopulationTab days={days} common={common} all={all} />}
           {tab === 'alleles' && <AllelesTab days={days} common={common} locus={locus} gens={log.generations} />}
           {tab === 'genotypes' && <GenotypesTab days={days} common={common} locus={locus} last={last} />}
