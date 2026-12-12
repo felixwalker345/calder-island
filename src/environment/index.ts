@@ -8,8 +8,8 @@
  *   env.modifiersAt(x, y, phenotype);           // per-cause hazards for one skink
  *   env.applyIntervention({ kind: 'irrigate', habitat: 'grassland' });
  */
-export { IslandEnvironment, createEnvironment, restoreEnvironment } from './environment';
-export type { SavedEnvironment, HabitatReport, EnvState } from './environment';
+export { IslandEnvironment, createEnvironment, restoreEnvironment, CLIMATE_BIAS_LIMITS } from './environment';
+export type { SavedEnvironment, HabitatReport, EnvState, ClimateBias } from './environment';
 export { environmentFitness, asFitnessContext, computeModifiers, camouflageFactor, tailFactor, allPhenotypes } from './selection';
 export type { FitnessContext } from './selection';
 export { seasonOf, baselineTemperature, baselineRainfall } from './climate';

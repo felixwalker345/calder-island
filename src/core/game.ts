@@ -3,7 +3,9 @@
  * Fixed simulation timestep with interpolated rendering; the UI is refreshed a few times a second.
  */
 import { Simulation } from '../simulation/simulation';
-import { createEnvironment, environmentFitness, type IslandEnvironment } from '../environment';
+import { createEnvironment, environmentFitness, type ClimateBias, type InterventionKind, type IslandEnvironment, type LandHabitat } from '../environment';
+import type { EnvEventKind } from '../simulation/types';
+import { appliedText, buildControls, refusalText, TARGET_HABITATS, type ControlsView, type GameMode } from './controls';
 import type { Organism, Season, SimEvent } from '../simulation/types';
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SECONDS_PER_DAY, TICKS_PER_DAY } from '../simulation/types';
 import { Renderer, drawPortrait } from '../rendering/renderer';
@@ -23,13 +25,27 @@ export interface UiState {
   selectedId: number | null;
   extinct: boolean;
   toasts: Toast[];
+  mode: GameMode;
+  controls: ControlsView;
+  /** Intervention waiting for the player to pick a habitat. */
+  targeting: InterventionKind | null;
+  hoverHabitat: LandHabitat | null;
+}
+
+/** ?mode=campaign hides the sandbox tools until the mode select exists. */
+function initialMode(): GameMode {
+  try { return new URLSearchParams(window.location.search).get('mode') === 'campaign' ? 'campaign' : 'sandbox'; } catch { return 'sandbox'; }
 }
 
 const TICK_SECONDS = SECONDS_PER_DAY / TICKS_PER_DAY;
 
 export class Game {
   sim: Simulation;
+  env: IslandEnvironment;
+  mode: GameMode = initialMode();
   readonly renderer: Renderer;
+  private targeting: InterventionKind | null = null;
+  private hoverHabitat: LandHabitat | null = null;
   speed: Speed = 1;
   portrait: HTMLCanvasElement | null = null;
   private acc = 0;
@@ -45,7 +61,7 @@ export class Game {
   private firstHatchShown = false;
 
   constructor(canvas: HTMLCanvasElement, seed = 20261212) {
-    this.sim = Game.makeSim(seed);
+    [this.sim, this.env] = Game.makeSim(seed);
     this.renderer = new Renderer(canvas);
     this.ui = this.buildUi();
   }
@@ -67,20 +83,54 @@ export class Game {
       history: s.stats.slice(-240).map(d => d.population),
       speed: this.speed, raining: s.env.snapshot().raining, follow: this.renderer.follow,
       selectedId: this.renderer.selectedId, extinct: s.extinct, toasts: this.toasts,
+      mode: this.mode, controls: buildControls(this.env), targeting: this.targeting, hoverHabitat: this.hoverHabitat,
     };
   }
 
   // ------------------------------------------------------------ controls
   setSpeed(v: Speed) { this.speed = v; this.publish(); }
-  private static makeSim(seed: number) {
+  private static makeSim(seed: number): [Simulation, IslandEnvironment] {
     const env = createEnvironment();
-    return new Simulation({ seed }, { env, fitness: environmentFitness });
+    return [new Simulation({ seed }, { env, fitness: environmentFitness }), env];
   }
+
+  // ------------------------------------------------------------ interventions
+  /** Island-wide actions apply at once; habitat actions wait for a habitat to be picked. */
+  chooseIntervention(kind: InterventionKind) {
+    if (this.targeting === kind) { this.cancelTargeting(); return; }
+    const opt = this.env.interventionOptions().find(o => o.kind === kind)!;
+    if (!opt.available) { this.toast(refusalText(opt.cooldownDaysLeft > 0 ? 'onCooldown' : 'notEnoughPoints', opt.label), 'warn'); return; }
+    if (!opt.targetsHabitat) { this.intervene(kind, null); return; }
+    this.targeting = kind; this.renderer.target = kind; this.publish();
+  }
+  cancelTargeting() { this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null; this.publish(); }
+  intervene(kind: InterventionKind, habitat: LandHabitat | null) {
+    const r = this.env.applyIntervention({ kind, habitat: habitat ?? undefined });
+    const label = this.env.interventionOptions().find(o => o.kind === kind)!.label;
+    this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
+    if (r.ok) { this.toast(appliedText(kind, habitat), 'info'); this.renderer.flash(habitat, kind); }
+    else this.toast(refusalText(r.reason, label), 'warn');
+    this.publish();
+    return r;
+  }
+  setHoverHabitat(h: LandHabitat | null) {
+    if (h === this.hoverHabitat) return;
+    this.hoverHabitat = h; this.renderer.hoverHabitat = h; this.publish();
+  }
+
+  // ------------------------------------------------------------ sandbox (mode flag)
+  setMode(m: GameMode) { this.mode = m; this.publish(); }
+  setClimateBias(b: Partial<ClimateBias>) { if (this.mode !== 'sandbox') return; this.env.setClimateBias(b); this.publish(); }
+  triggerEvent(kind: EnvEventKind) {
+    if (this.mode !== 'sandbox') return;
+    const e = this.env.triggerEvent(kind, this.sim.rng);
+    if (!e) this.toast('That event cannot start while a clashing one is under way.', 'warn');
+    this.readEnvNotices(); this.publish();
+  }
+  refillPoints() { if (this.mode !== 'sandbox') return; this.env.setInterventionPoints(Infinity); this.publish(); }
   /** Turns the environment's own notices (seasons, events) into toasts. */
   private readEnvNotices() {
-    const env = this.sim.env as unknown as Partial<IslandEnvironment>;
-    if (typeof env.drainNotices !== 'function') return;
-    for (const n of env.drainNotices()) {
+    for (const n of this.env.drainNotices()) {
       if (n.type === 'eventStarted') this.toast(`${n.title}: ${n.message}`, 'info');
       else if (n.type === 'eventEnded') this.toast(n.message, 'info');
     }
@@ -96,7 +146,7 @@ export class Game {
   zoom(f: number) { this.renderer.zoomTo(this.renderer.cam.tz * f); }
   organism(id: number | null): Organism | undefined { return this.sim.get(id); }
   restart(seed = (Math.random() * 1e9) | 0) {
-    this.sim = Game.makeSim(seed); this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false;
+    [this.sim, this.env] = Game.makeSim(seed); this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null; this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false;
     this.select(null); this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500; this.publish();
   }
   setPanels(left: number, bottom: number) { this.renderer.resize(left, bottom); }
@@ -148,6 +198,13 @@ export class Game {
   }
   stop() { cancelAnimationFrame(this.raf); }
 
+  /** The main habitat under a screen point (the beach fringe and sea are not targets). */
+  habitatUnder(sx: number, sy: number): LandHabitat | null {
+    const w = this.renderer.toWorld(sx, sy);
+    const h = getIsland().habitatAt(w.x, w.y);
+    return (TARGET_HABITATS as readonly string[]).includes(h) ? h as LandHabitat : null;
+  }
+
   // ------------------------------------------------------------ pointer input
   attachInput(canvas: HTMLCanvasElement): () => void {
     let drag: { x: number; y: number; cx: number; cy: number; moved: number } | null = null;
@@ -159,11 +216,20 @@ export class Game {
         if (drag.moved > 5) { canvas.classList.add('drag'); if (r.follow) { r.follow = false; this.publish(); } r.cam.tx = r.cam.x = drag.cx - dx / r.cam.z; r.cam.ty = r.cam.y = drag.cy - dy / r.cam.z; }
         return;
       }
+      if (this.targeting) { this.setHoverHabitat(this.habitatUnder(e.clientX, e.clientY)); canvas.classList.toggle('hover', this.hoverHabitat != null); return; }
       canvas.classList.toggle('hover', r.pick(e.clientX, e.clientY) != null);
     };
     const up = (e: PointerEvent) => {
       canvas.classList.remove('drag');
-      if (drag && drag.moved <= 5) { const id = r.pick(e.clientX, e.clientY); if (id != null) this.select(id); }
+      if (drag && drag.moved <= 5) {
+        if (this.targeting) {
+          const h = this.habitatUnder(e.clientX, e.clientY);
+          // touch has no hover: the first tap previews the habitat, a second tap on it confirms
+          if (h && e.pointerType !== 'mouse' && h !== this.hoverHabitat) this.setHoverHabitat(h);
+          else if (h) this.intervene(this.targeting, h);
+        }
+        else { const id = r.pick(e.clientX, e.clientY); if (id != null) this.select(id); }
+      }
       drag = null;
     };
     const wheel = (e: WheelEvent) => {
@@ -171,12 +237,13 @@ export class Game {
       r.zoomTo(r.cam.tz * Math.exp(-e.deltaY * 0.0015)); r.cam.z = r.cam.tz;
       if (!r.follow) { const w1 = r.toWorld(e.clientX, e.clientY); r.cam.x += w0.x - w1.x; r.cam.y += w0.y - w1.y; r.cam.tx = r.cam.x; r.cam.ty = r.cam.y; }
     };
-    const key = (e: KeyboardEvent) => { if ((e.target as HTMLElement).closest('input,textarea,button')) return; if (e.key === ' ') { e.preventDefault(); this.setSpeed(this.speed ? 0 : 1); } };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && this.targeting) { this.cancelTargeting(); return; } if ((e.target as HTMLElement).closest('input,textarea,button')) return; if (e.key === ' ') { e.preventDefault(); this.setSpeed(this.speed ? 0 : 1); } };
+    const leave = (e: PointerEvent) => { if (this.targeting && e.pointerType === 'mouse') this.setHoverHabitat(null); };
     const resize = () => r.resize();
-    canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', key); window.addEventListener('resize', resize);
     return () => {
-      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up);
+      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel); window.removeEventListener('keydown', key); window.removeEventListener('resize', resize);
     };
   }
