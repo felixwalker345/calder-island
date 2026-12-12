@@ -74,6 +74,25 @@ function flag(id: string, f: string, label: string, hint: string, kind: 'require
   return { id, label, kind, mode: 'latch', hint, check: c => ({ done: c.flags.has(f), progress: c.flags.has(f) ? 1 : 0 }) };
 }
 
+/** Living skinks that hatched on the island (they have parents to compare with). */
+function islandBorn(c: ScenarioContext): number {
+  let n = 0;
+  for (const o of c.sim.organisms) if (o.alive && o.stage !== 'egg' && o.motherId != null) n++;
+  return n;
+}
+
+function inspectHatchling(): ObjectiveDef {
+  return {
+    id: 'inspect', label: 'Inspect a skink that hatched on the island', kind: 'required', mode: 'latch',
+    hint: 'Click a small skink to open its card. It shows its parents and the alleles it inherited.',
+    check: c => {
+      if (c.flags.has('inspectedHatchling')) return { done: true, progress: 1 };
+      const n = islandBorn(c);
+      return { done: false, progress: 0, detail: n ? `${plural(n, 'young skink')} on the island now: click one` : 'No hatchlings yet. The first eggs hatch in early summer.' };
+    },
+  };
+}
+
 function neverBelow(n: number, after: number): ObjectiveDef {
   return {
     id: 'neverBelow', label: `Never let numbers fall below ${n}`, kind: 'bonus', mode: 'hold',
@@ -86,23 +105,32 @@ function neverBelow(n: number, after: number): ObjectiveDef {
 
 export const SCENARIOS: ScenarioDef[] = [
   {
-    id: 'newBeginning', number: 1, title: 'A New Beginning', tagline: 'Sixteen skinks wash ashore on a raft of driftwood.',
+    id: 'newBeginning', number: 1, title: 'A New Beginning', tagline: 'Twenty skinks wash ashore on a raft of driftwood.',
     intro: [
-      'A storm has carried a handful of skinks to Wren Island. There is food and shelter, but sixteen animals is a fragile start.',
+      'A storm has carried a handful of skinks to Wren Island. There is food and shelter, but twenty animals is a fragile start.',
       'Help them settle in. Then look closely at their young: every hatchling inherits one allele of each gene from each parent.',
     ],
     concepts: ['Variation', 'Inheritance', 'Dominant and recessive alleles'],
-    setup: { founders: 16, points: 60 },
+    // The gentle first island: no random storms, droughts or heatwaves (scripted
+    // events and the seasons still run), and enough founders that a first-time
+    // player is not one bad winter from extinction. Hazards arrive in scenario 2.
+    setup: { founders: 20, points: 60, env: { randomEvents: false } },
     durationDays: 120,
     objectives: [
-      reach(30, { hint: 'A bigger population is safer from bad luck.' }),
-      flag('inspect', 'inspectedHatchling', 'Inspect a skink that hatched on the island', 'Click a young skink to see its parents and genes.', 'required'),
-      surviveUntil(120),
-      flag('hidden', 'hiddenTrait', 'Find a skink with a trait neither parent shows', 'Two green parents can have a brown baby. How?'),
+      reach(30, { hint: 'Skinks breed in spring and summer. Food drops near the skinks help mothers lay bigger clutches.' }),
+      inspectHatchling(),
+      { ...surviveUntil(120), hint: 'Winter is lean, but well-fed skinks can wait it out.' },
+      { ...flag('hidden', 'hiddenTrait', 'Find a skink with a trait neither parent shows', 'Two green parents can have a brown baby. Open young skinks and compare them with their parents.'),
+        check: c => ({ done: c.flags.has('hiddenTrait'), progress: c.flags.has('hiddenTrait') ? 1 : 0, detail: c.flags.has('hiddenTrait') ? undefined : `${plural(islandBorn(c), 'young skink')} to check` }) },
     ],
     script: [
       { day: 2, run: a => a.announce('Settling in', 'Skinks breed in spring and summer. Their eggs hatch after about twelve days.') },
     ],
+    daily: a => {
+      if (a.marks.firstHatch || islandBorn(a) === 0) return;
+      a.mark('firstHatch');
+      a.announce('The first hatchlings', 'Baby skinks have hatched on the island. Click one to see which parents it came from and which alleles it inherited.');
+    },
     quiz: {
       question: 'Two green skinks have a brown hatchling. What does that tell you about the parents?',
       options: ['Both carry a hidden brown allele (Gg)', 'The hatchling changed colour to match the ground', 'One parent must be brown underneath', 'Brown is the dominant allele'],
@@ -122,14 +150,14 @@ export const SCENARIOS: ScenarioDef[] = [
     durationDays: 240,
     objectives: [
       surviveUntil(240),
-      endWith(40),
+      endWith(50),
       traitShift('shift', 'dry', 0.1, 'See a trait become 10 points more or less common', 'Compare the skinks now with when the rains failed.'),
       neverBelow(20, 0),
     ],
     script: [
       { day: 0, run: a => a.mark('start') },
-      { day: 15, run: a => { a.mark('dry'); a.env.setClimateBias({ rain: -0.75 }); a.announce('The rains are failing', 'Rainfall will stay far below normal for months. Food will grow more slowly.'); } },
-      { day: 35, run: a => { a.env.triggerEvent('drought', a.sim.rng, { severity: 1, durationDays: 60 }); } },
+      { day: 15, run: a => { a.mark('dry'); a.env.setClimateBias({ rain: -0.9 }); a.announce('The rains are failing', 'Rainfall will stay far below normal for months. Food will grow more slowly.'); } },
+      { day: 35, run: a => { a.env.triggerEvent('drought', a.sim.rng, { severity: 1, durationDays: 80 }); } },
       { day: 200, run: a => { a.env.setClimateBias({ rain: 0 }); a.announce('The rains return', 'Clouds roll in from the west. The island will slowly green again.'); } },
     ],
     quiz: {
@@ -191,7 +219,7 @@ export const SCENARIOS: ScenarioDef[] = [
     durationDays: 480,
     objectives: [
       surviveUntil(480),
-      endWith(60),
+      endWith(110),
       traitShift('shift', 'start', 0.15, 'See a trait shift 15 points over the four years', 'Selection is slow: it takes generations.'),
       {
         id: 'generations', label: 'Reach generation 3', kind: 'bonus', mode: 'latch',

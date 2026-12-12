@@ -186,6 +186,7 @@ function Objective({ o }: { o: CampaignView['objectives'][number] }) {
       <span className="ol">
         <span className="olabel">{o.kind === 'bonus' && <em>Bonus </em>}{o.label}<span className="sr">{o.done ? ' (done)' : ''}</span></span>
         {o.detail && <span className="odetail">{o.detail}</span>}
+        {!o.done && o.hint && <span className="ohint">{o.hint}</span>}
         {!o.done && o.progress > 0 && <span className="obar" aria-hidden="true"><i style={{ width: `${Math.round(o.progress * 100)}%` }} /></span>}
       </span>
     </li>

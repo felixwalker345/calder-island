@@ -97,6 +97,19 @@ describe('campaign run', () => {
     expect(b.rain).toBeLessThan(0);
   });
 
+  it('the first scenario keeps a hands-off player alive: only the inspect goals need the player', () => {
+    for (const seed of [1, 2, 3]) {
+      const r = createRun(seed, scenarioById('newBeginning')!);
+      r.campaign!.begin();
+      stepDays(r, 121);
+      const v = r.campaign!.view();
+      expect(r.sim.population, `seed ${seed}`).toBeGreaterThanOrEqual(20);
+      expect(v.objectives.find(o => o.id === 'reach')!.done, `seed ${seed}`).toBe(true);
+      expect(v.objectives.find(o => o.id === 'survive')!.done, `seed ${seed}`).toBe(true);
+      expect(v.objectives.find(o => o.id === 'inspect')!.detail).toMatch(/young skink/);
+    }
+  }, 60_000);
+
   it('every scenario has a briefing, objectives of both kinds and a sound quiz', () => {
     for (const s of SCENARIOS) {
       expect(s.intro.length).toBeGreaterThan(0);
