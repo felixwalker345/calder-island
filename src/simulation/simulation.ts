@@ -91,10 +91,33 @@ export class Simulation {
       }
       const juvenile = this.rng.chance(0.2);
       this.makeOrganism({
-        sex: i % 2 ? 'male' : 'female', genotype: randomFounder(this.rng), pos: p,
+        sex: i % 2 ? 'male' : 'female', genotype: randomFounder(this.rng, this.config.founderFreqs), pos: p,
         ageDays: juvenile ? this.rng.range(60, 110) : this.rng.range(125, 360), stage: 'adult', motherId: null, fatherId: null, generation: 0,
       });
     }
+  }
+
+  /**
+   * A catastrophe that kills at random, regardless of traits (campaign bottleneck).
+   * Keeps `survivors` hatched skinks, chosen by lottery, plus a share of eggs; returns how many died.
+   * Random survival is the point: what is left is a chance sample of the gene pool.
+   */
+  cull(survivors: number, eggSurvival = 0.15): number {
+    const hatched = this.organisms.filter(o => o.alive && o.stage !== 'egg');
+    // keep both sexes when possible so the island is not doomed by the lottery alone
+    const order = hatched.map(o => ({ o, k: this.rng.next() })).sort((a, b) => a.k - b.k).map(x => x.o);
+    const keep = new Set<Organism>();
+    const firstF = order.find(o => o.sex === 'female' && isMature(o)), firstM = order.find(o => o.sex === 'male' && isMature(o));
+    if (survivors >= 2 && firstF && firstM) { keep.add(firstF); keep.add(firstM); }
+    for (const o of order) { if (keep.size >= survivors) break; keep.add(o); }
+    let killed = 0;
+    for (const o of this.organisms) {
+      if (!o.alive) continue;
+      if (o.stage === 'egg') { if (!this.rng.chance(eggSurvival)) this.die(o, 'event'); continue; }
+      if (!keep.has(o)) { this.die(o, 'event'); killed++; }
+    }
+    this.organisms = this.organisms.filter(o => o.alive);
+    return killed;
   }
 
   // ------------------------------------------------------------ main step

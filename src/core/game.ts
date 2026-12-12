@@ -2,8 +2,8 @@
  * Glue between the headless simulation, the canvas renderer and the React UI.
  * Fixed simulation timestep with interpolated rendering; the UI is refreshed a few times a second.
  */
-import { Simulation } from '../simulation/simulation';
-import { createEnvironment, environmentFitness, type ClimateBias, type InterventionKind, type IslandEnvironment, type LandHabitat } from '../environment';
+import type { Simulation } from '../simulation/simulation';
+import { type ClimateBias, type InterventionKind, type IslandEnvironment, type LandHabitat } from '../environment';
 import type { EnvEventKind } from '../simulation/types';
 import { appliedText, buildControls, refusalText, TARGET_HABITATS, type ControlsView, type GameMode } from './controls';
 import type { Organism, Season, SimEvent } from '../simulation/types';
@@ -11,6 +11,10 @@ import { DAYS_PER_SEASON, DAYS_PER_YEAR, SECONDS_PER_DAY, TICKS_PER_DAY } from '
 import { Renderer, drawPortrait } from '../rendering/renderer';
 import { getIsland } from '../world/island';
 import { ResearchLog } from '../research/log';
+import {
+  buildSummary, createRun, isUnlocked, loadProgress, recordResult, scenarioById, SCENARIOS,
+  type CampaignProgress, type CampaignRun, type CampaignView, type EndSummary, type RunLog, type ScenarioId,
+} from '../campaign';
 
 export type Speed = 0 | 1 | 6;
 export const SPEEDS: Speed[] = [0, 1, 6];
@@ -31,19 +35,27 @@ export interface UiState {
   /** Intervention waiting for the player to pick a habitat. */
   targeting: InterventionKind | null;
   hoverHabitat: LandHabitat | null;
+  /** Title screen (the island plays behind it) or a run in progress. */
+  screen: Screen;
+  campaign: CampaignView | null;
+  progress: CampaignProgress;
 }
 
-/** ?mode=campaign hides the sandbox tools until the mode select exists. */
-function initialMode(): GameMode {
-  try { return new URLSearchParams(window.location.search).get('mode') === 'campaign' ? 'campaign' : 'sandbox'; } catch { return 'sandbox'; }
-}
+export type Screen = 'title' | 'game';
 
 const TICK_SECONDS = SECONDS_PER_DAY / TICKS_PER_DAY;
 
 export class Game {
   sim: Simulation;
   env: IslandEnvironment;
-  mode: GameMode = initialMode();
+  mode: GameMode = 'sandbox';
+  screen: Screen = 'title';
+  /** Death causes, climate and scripted moments for this run. */
+  log!: RunLog;
+  campaign: CampaignRun | null = null;
+  progress: CampaignProgress = loadProgress();
+  private summaryCache: EndSummary | null = null;
+  private campaignStatus = '';
   readonly renderer: Renderer;
   private targeting: InterventionKind | null = null;
   private hoverHabitat: LandHabitat | null = null;
@@ -64,10 +76,9 @@ export class Game {
   private firstHatchShown = false;
 
   constructor(canvas: HTMLCanvasElement, seed = 20261212) {
-    [this.sim, this.env] = Game.makeSim(seed);
     this.renderer = new Renderer(canvas);
+    [this.sim, this.env] = this.makeRun(seed, null);
     this.ui = this.buildUi();
-    this.research.observe(this.sim);
   }
 
   // ------------------------------------------------------------ store for React
@@ -88,14 +99,65 @@ export class Game {
       speed: this.speed, raining: s.env.snapshot().raining, follow: this.renderer.follow,
       selectedId: this.renderer.selectedId, extinct: s.extinct, toasts: this.toasts,
       mode: this.mode, controls: buildControls(this.env), targeting: this.targeting, hoverHabitat: this.hoverHabitat,
+      screen: this.screen, campaign: this.campaign?.view() ?? null, progress: this.progress,
     };
   }
 
   // ------------------------------------------------------------ controls
   setSpeed(v: Speed) { this.speed = v; this.publish(); }
-  private static makeSim(seed: number): [Simulation, IslandEnvironment] {
-    const env = createEnvironment();
-    return [new Simulation({ seed }, { env, fitness: environmentFitness }), env];
+
+  // ------------------------------------------------------------ modes and runs
+  /** Fresh simulation, environment and logs; the island view resets. */
+  private makeRun(seed: number, scenarioId: ScenarioId | null): [Simulation, IslandEnvironment] {
+    const r = createRun(seed, scenarioId ? scenarioById(scenarioId)! : null);
+    this.sim = r.sim; this.env = r.env; this.log = r.log; this.campaign = r.campaign;
+    this.campaignStatus = r.campaign?.status ?? '';
+    this.summaryCache = null;
+    this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
+    this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false; this.acc = 0;
+    this.research = new ResearchLog(); this.research.observe(this.sim);
+    this.renderer.selectedId = null; this.renderer.follow = false;
+    this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500;
+    return [r.sim, r.env];
+  }
+
+  /** Free play: every tool, no objectives. */
+  startSandbox(seed = randomSeed()) {
+    this.mode = 'sandbox'; this.screen = 'game'; this.makeRun(seed, null); this.speed = 1; this.publish();
+  }
+  /** Opens a scenario on its briefing; the clock starts with beginScenario(). */
+  startScenario(id: ScenarioId, seed = randomSeed()) {
+    if (!isUnlocked(this.progress, id)) return;
+    this.mode = 'campaign'; this.screen = 'game'; this.makeRun(seed, id); this.speed = 0; this.publish();
+  }
+  beginScenario() { if (!this.campaign) return; this.campaign.begin(); this.campaignStatus = this.campaign.status; this.speed = 1; this.readCampaign(); this.publish(); }
+  nextScenario(): ScenarioId | null {
+    const i = SCENARIOS.findIndex(s => s.id === this.campaign?.def.id);
+    return SCENARIOS[i + 1]?.id ?? null;
+  }
+  answerQuiz(i: number) {
+    const c = this.campaign; if (!c) return;
+    c.answerQuiz(i); this.progress = recordResult(c.def.id, c.starCount()); this.publish();
+  }
+  /** Back to the title screen; a calm sandbox island plays behind it. */
+  toTitle() { this.mode = 'sandbox'; this.screen = 'title'; this.makeRun(randomSeed(), null); this.speed = 1; this.progress = loadProgress(); this.publish(); }
+  /** Tell the campaign the research notes were opened (a scenario objective). */
+  researchOpened() { if (this.campaign) { this.campaign.researchOpened(); this.publish(); } }
+  /** The extinction summary for this run, built once the skinks are gone. */
+  summary(): EndSummary | null {
+    if (!this.sim.extinct) return null;
+    return this.summaryCache ??= buildSummary(this.research.days, this.log);
+  }
+  /** Turns campaign notices into toasts and pauses when a scenario ends. */
+  private readCampaign() {
+    const c = this.campaign; if (!c) return;
+    for (const n of c.drainNotices()) this.toast(`${n.title}: ${n.text}`, 'info');
+    if (c.status !== this.campaignStatus) {
+      this.campaignStatus = c.status;
+      if (c.status === 'won') { this.progress = recordResult(c.def.id, c.starCount()); this.speed = 0; }
+      if (c.status === 'failed') this.speed = 0;
+      this.publish();
+    }
   }
 
   // ------------------------------------------------------------ interventions
@@ -141,6 +203,8 @@ export class Game {
   }
   select(id: number | null, follow?: boolean) {
     this.renderer.selectedId = id;
+    const o = this.sim.get(id);
+    if (o && this.campaign) this.campaign.inspected(o);
     if (follow !== undefined) this.renderer.follow = follow && id != null;
     if (id == null) this.renderer.follow = false;
     if (this.renderer.follow) this.renderer.zoomTo(Math.max(this.renderer.cam.tz, this.renderer.fitZ * 2.2));
@@ -149,10 +213,10 @@ export class Game {
   toggleFollow() { this.select(this.renderer.selectedId, !this.renderer.follow); }
   zoom(f: number) { this.renderer.zoomTo(this.renderer.cam.tz * f); }
   organism(id: number | null): Organism | undefined { return this.sim.get(id); }
-  restart(seed = (Math.random() * 1e9) | 0) {
-    [this.sim, this.env] = Game.makeSim(seed); this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null; this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false;
-    this.research = new ResearchLog(); this.research.observe(this.sim);
-    this.select(null); this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500; this.publish();
+  /** Same mode again on a new island: the same scenario from its briefing, or a fresh sandbox. */
+  restart(seed = randomSeed()) {
+    if (this.mode === 'campaign' && this.campaign) this.startScenario(this.campaign.def.id, seed);
+    else this.startSandbox(seed);
   }
   setPanels(left: number, bottom: number) { this.renderer.resize(left, bottom); }
 
@@ -186,7 +250,8 @@ export class Game {
       while (this.acc >= TICK_SECONDS && steps < 60) {
         this.prev.clear();
         for (const o of this.sim.organisms) this.prev.set(o.id, { x: o.pos.x, y: o.pos.y });
-        this.sim.step(); this.acc -= TICK_SECONDS; steps++;
+        this.sim.step(); this.log.observe(); this.campaign?.observe(); this.acc -= TICK_SECONDS; steps++;
+        if (this.campaign && this.campaign.status !== this.campaignStatus) { this.acc = 0; break; }
       }
       if (steps >= 60) this.acc = 0;
       if (steps > 0) this.research.observe(this.sim);
@@ -196,7 +261,7 @@ export class Game {
       this.renderer.render(this.sim.snapshot(), now, dt);
       const sel = this.renderer.selectedId != null ? this.renderer.rigs.get(this.renderer.selectedId) : undefined;
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
-      this.readEvents(); this.readEnvNotices();
+      this.readEvents(); this.readEnvNotices(); this.readCampaign();
       if (now - this.lastUi > 0.25) { this.lastUi = now; this.publish(); }
       this.raf = requestAnimationFrame(frame);
     };
@@ -254,6 +319,8 @@ export class Game {
     };
   }
 }
+
+const randomSeed = () => (Math.random() * 1e9) | 0;
 
 export const CAUSE: Record<string, string> = {
   starvation: 'starvation', oldAge: 'old age', exposure: 'exposure and accidents', predation: 'a bird of prey', cold: 'cold', heat: 'heat', eggFailed: 'the egg failed', event: 'a natural disaster',

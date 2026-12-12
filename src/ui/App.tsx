@@ -6,6 +6,8 @@ import { PopulationCard } from './PopulationCard';
 import { FieldKit } from './FieldKit';
 import { SandboxPanel } from './SandboxPanel';
 import { ResearchPanel, type ResearchTab } from '../research/ResearchPanel';
+import { Briefing, LeaveDialog, ObjectivesCard, ScenarioResult, TitleScreen } from './Campaign';
+import { EndSummaryCard } from './EndSummary';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -18,6 +20,7 @@ export function App() {
       const g = new Game(canvas.current!);
       const detach = g.attachInput(canvas.current!);
       g.start(); setGame(g);
+      if (import.meta.env.DEV) (window as unknown as { game: Game }).game = g; // for poking at runs from the console
       cleanup = () => { detach(); g.stop(); };
     }, 30);
     let cleanup = () => clearTimeout(t);
@@ -29,9 +32,17 @@ export function App() {
   const [tab, setTab] = useState<ResearchTab>('population');
   useEffect(() => { document.body.classList.toggle('research-open', research); }, [research]);
   const openResearch = (t?: ResearchTab) => { if (t) setTab(t); setResearch(true); setSandboxOpen(false); };
+  useEffect(() => { if (research) game?.researchOpened(); }, [research, game]);
+  const [leaving, setLeaving] = useState(false);
+  /** The scenario result the player chose to close ("keep watching"). */
+  const [reviewed, setReviewed] = useState<string | null>(null);
+  const runKey = ui.campaign ? `${ui.campaign.scenario.id}:${ui.campaign.status}` : null;
+  // a new run (title, sandbox or scenario) starts with every panel closed
+  const run = game?.sim;
+  useEffect(() => { setResearch(false); setSandboxOpen(false); setLeaving(false); setReviewed(null); }, [run]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey || document.getElementById('titlescreen')) return;
       if (e.key === 'r' || e.key === 'R') { setResearch(v => !v); setSandboxOpen(false); }
       else if (e.key === 'Escape') setResearch(false);
     };
@@ -51,30 +62,29 @@ export function App() {
 
   return (
     <>
-      <canvas ref={canvas} id="world" aria-label="Wren Island. Click a skink to inspect it." role="img" />
+      <canvas ref={canvas} id="world" className={ui.screen === 'title' ? 'attract' : undefined} aria-label="Wren Island. Click a skink to inspect it." role="img" />
       {!game && <div id="loading">Painting the island…</div>}
-      {game && <>
+      {game && ui.screen === 'title' && <TitleScreen game={game} ui={ui} />}
+      {game && ui.screen === 'game' && <>
         <div className="card" id="title">
           <h1>Wren Island</h1>
-          <p><b>{cap(ui.season)}, day {ui.dayOfSeason}</b> · year {ui.year}</p>
+          <p><b>{cap(ui.season)}, day {ui.dayOfSeason}</b> · year {ui.year}{ui.mode === 'sandbox' && <span className="modetag">Sandbox</span>}</p>
+          {wide && ui.campaign && ui.campaign.status !== 'briefing' && <ObjectivesCard c={ui.campaign} compact={inspecting} />}
         </div>
-        <Toolbar game={game} ui={ui} sandboxOpen={sandboxOpen} toggleSandbox={() => { setSandboxOpen(o => !o); setResearch(false); }} />
+        {!wide && ui.campaign && ui.campaign.status !== 'briefing' && !inspecting && !research && <div className="card" id="goals-m"><ObjectivesCard c={ui.campaign} compact collapsible /></div>}
+        <Toolbar game={game} ui={ui} onLeave={() => setLeaving(true)} sandboxOpen={sandboxOpen} toggleSandbox={() => { setSandboxOpen(o => !o); setResearch(false); }} />
         {inspecting && !(research && !wide) && <Inspector game={game} ui={ui} />}
         {ui.mode === 'sandbox' && sandboxOpen && !research && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} />}
         {!ui.extinct && !(research && !wide) && (wide || !inspecting) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
         {!research && <PopulationCard ui={ui} onResearch={() => openResearch()} />}
         {research && <ResearchPanel log={game.research} tab={tab} setTab={setTab} onClose={() => setResearch(false)} />}
         <div className="toasts" aria-live="polite">{ui.toasts.map(t => <div key={t.id} className={'card toast ' + t.tone}>{t.text}</div>)}</div>
-        {ui.extinct && !research && (
-          <div className="card" id="extinct" role="dialog" aria-label="Extinction">
-            <h2>The skinks of Wren Island are gone</h2>
-            <p>The population reached zero on day {ui.day}. Your research notebook still has the full record of what happened.</p>
-            <div className="row">
-              <button className="secondary" onClick={() => openResearch('timeline')}>Read the field notes</button>
-              <button className="primary" onClick={() => { game.restart(); setResearch(false); }}>Start a new island</button>
-            </div>
-          </div>
+        {ui.extinct && !research && game.summary() && <EndSummaryCard game={game} ui={ui} s={game.summary()!} onNotes={() => openResearch('timeline')} />}
+        {ui.campaign?.status === 'briefing' && <Briefing game={game} c={ui.campaign} />}
+        {(ui.campaign?.status === 'won' || ui.campaign?.status === 'failed') && reviewed !== runKey && !research && (
+          <ScenarioResult game={game} c={ui.campaign} onReview={() => { setReviewed(runKey); game.setSpeed(1); }} />
         )}
+        {leaving && <LeaveDialog game={game} ui={ui} onClose={() => setLeaving(false)} />}
       </>}
     </>
   );
