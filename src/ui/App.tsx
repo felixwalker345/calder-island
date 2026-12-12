@@ -9,6 +9,7 @@ import { ResearchPanel, type ResearchTab } from '../research/ResearchPanel';
 import { Briefing, LeaveDialog, ObjectivesCard, ScenarioResult, TitleScreen } from './Campaign';
 import { EndSummaryCard } from './EndSummary';
 import { JournalNote } from '../research/JournalTab';
+import { sound } from '../audio/sound';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -21,11 +22,16 @@ export function App() {
       const g = new Game(canvas.current!);
       const detach = g.attachInput(canvas.current!);
       g.start(); setGame(g);
-      if (import.meta.env.DEV) (window as unknown as { game: Game }).game = g; // for poking at runs from the console
+      if (import.meta.env.DEV) Object.assign(window, { game: g, sound }); // for poking at runs from the console
       cleanup = () => { detach(); g.stop(); };
     }, 30);
     let cleanup = () => clearTimeout(t);
     return () => cleanup();
+  }, []);
+  // a soft tick for every button press in the interface
+  useEffect(() => {
+    const tick = (e: MouseEvent) => { if ((e.target as HTMLElement).closest('button:not([disabled]):not([aria-disabled=true])')) sound.cue('click'); };
+    document.addEventListener('click', tick, true); return () => document.removeEventListener('click', tick, true);
   }, []);
   const ui = useSyncExternalStore(game ? game.subscribe : noopSub, game ? game.getUi : () => EMPTY);
   const [research, setResearch] = useState(false);
@@ -45,6 +51,7 @@ export function App() {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey || document.getElementById('titlescreen')) return;
       if (e.key === 'r' || e.key === 'R') { setResearch(v => !v); setSandboxOpen(false); }
+      else if (e.key === 'm' || e.key === 'M') sound.setMuted(!sound.isMuted());
       else if (e.key === 'Escape') setResearch(false);
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
@@ -56,10 +63,12 @@ export function App() {
   useLayoutEffect(() => {
     if (!game) return;
     const open = ui.selectedId != null;
-    // on phones the notebook is a bottom sheet: keep the island visible above it
-    const bottom = Math.max(open && !wide ? window.innerHeight * 0.48 : 0, research && !wide ? window.innerHeight * 0.6 : 0);
-    game.setPanels(open && wide ? 334 : 0, bottom);
-  }, [game, ui.selectedId != null, wide, research]);
+    // on phones the sheets (inspector, notebook, sandbox) rise from the bottom: keep the island visible above them,
+    // and below the title and toolbar rows
+    const vh = window.innerHeight;
+    const bottom = wide ? 0 : Math.max(72, open ? vh * 0.48 : 0, research ? vh * 0.6 : 0, sandboxOpen ? vh * 0.5 : 0);
+    game.setPanels(open && wide ? 334 : 0, bottom, wide ? 0 : 118);
+  }, [game, ui.selectedId != null, wide, research, sandboxOpen]);
 
   return (
     <>
@@ -76,9 +85,9 @@ export function App() {
         <Toolbar game={game} ui={ui} onLeave={() => setLeaving(true)} sandboxOpen={sandboxOpen} toggleSandbox={() => { setSandboxOpen(o => !o); setResearch(false); }} />
         {inspecting && !(research && !wide) && <Inspector game={game} ui={ui} />}
         {ui.mode === 'sandbox' && sandboxOpen && !research && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} />}
-        {!ui.extinct && !(research && !wide) && (wide || !inspecting) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
+        {!ui.extinct && !(research && !wide) && (wide || (!inspecting && !(sandboxOpen && ui.mode === 'sandbox'))) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
         {!research && <PopulationCard ui={ui} onResearch={() => openResearch()} />}
-        {!research && !ui.extinct && <JournalNote log={game.research} onRead={() => openResearch('journal')} />}
+        {!research && !ui.extinct && !(sandboxOpen && !wide) && <JournalNote log={game.research} onRead={() => openResearch('journal')} />}
         {research && <ResearchPanel log={game.research} tab={tab} setTab={setTab} onClose={() => setResearch(false)} />}
         <div className="toasts" aria-live="polite">{ui.toasts.map(t => <div key={t.id} className={'card toast ' + t.tone}>{t.text}</div>)}</div>
         {ui.extinct && !research && game.summary() && <EndSummaryCard game={game} ui={ui} s={game.summary()!} onNotes={() => openResearch('timeline')} />}

@@ -2,7 +2,9 @@
  * Title screen, mode select, campaign briefing, objectives card and the
  * scenario result. The island keeps playing behind all of them.
  */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
+import { sound } from '../audio/sound';
+import { Icon } from './icons';
 import type { Game, UiState } from '../core/game';
 import { SCENARIOS, isUnlocked, scenarioById, totalStars, type CampaignView, type ScenarioDef } from '../campaign';
 import type { SaveSummary } from '../save';
@@ -36,6 +38,7 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
   const stars = totalStars(ui.progress);
   return (
     <div id="titlescreen" role="dialog" aria-modal="true" aria-label="Wren Island">
+      <SoundToggle />
       {page === 'home' ? (
         <div className="ts-plate">
           <h1>Wren Island</h1>
@@ -251,5 +254,15 @@ export function LeaveDialog({ game, ui, onClose }: { game: Game; ui: UiState; on
         </div>
       </div>
     </div>
+  );
+}
+
+/** Mute switch for the title screen (in a game it lives in the toolbar). */
+function SoundToggle() {
+  const muted = useSyncExternalStore(sound.subscribe, sound.isMuted);
+  return (
+    <button className="ts-sound ic" aria-label={muted ? 'Turn sound on' : 'Mute sound'} title={muted ? 'Turn sound on' : 'Mute sound'} onClick={() => sound.setMuted(!muted)}>
+      {muted ? <Icon.soundOff /> : <Icon.soundOn />}
+    </button>
   );
 }

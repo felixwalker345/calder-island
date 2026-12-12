@@ -1,7 +1,26 @@
 /** Tree sprites painted once at 3x resolution: three broadleaf varieties, an upland pine and a wetland willow. */
 import { INK, mulberry } from './color';
 
-export interface Sprite { c: HTMLCanvasElement; w: number; h: number; ox: number; oy: number }
+export interface Sprite { c: HTMLCanvasElement; w: number; h: number; ox: number; oy: number; mips?: HTMLCanvasElement[] }
+
+/**
+ * The sprite canvas closest to (but not below) the given device pixels per world unit.
+ * Halving steps keep trees crisp when zoomed out and save the GPU sampling a 3x canvas every frame.
+ */
+export function spriteLevel(sp: Sprite, pxPerUnit: number): HTMLCanvasElement {
+  const mips = sp.mips ?? (sp.mips = [sp.c]);
+  let res = SS, i = 0;
+  while (res / 2 >= pxPerUnit && res / 2 >= 0.4) {
+    i++; res /= 2;
+    if (!mips[i]) {
+      const src = mips[i - 1], c = document.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(src.width / 2)); c.height = Math.max(1, Math.ceil(src.height / 2));
+      const g = c.getContext('2d')!; g.imageSmoothingQuality = 'high'; g.drawImage(src, 0, 0, c.width, c.height);
+      mips[i] = c;
+    }
+  }
+  return mips[i];
+}
 const SS = 3;
 const PAL = [
   ['#2F5430', '#4E7A3E', '#7FA85A', '#A9CC79'], ['#2B4D33', '#46714A', '#6F9A5A', '#9CC27A'], ['#3B5A2A', '#5F8A3C', '#8DB24F', '#BBD67A'],
