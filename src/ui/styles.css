@@ -508,3 +508,20 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
   .ic:active, .tool:active, .primary:active, .ghost:active, .ev:active, .open-research:active, .j-note button:active, .mode:active { transform: none; }
   .pts.spent svg, .pts-cost { animation: none; } .pts-cost { display: none; }
 }
+
+/* ---------------------------------------------------------------- opening tour */
+.tour { position: fixed; inset: 0; z-index: 30; pointer-events: none; }
+.tour-spot { position: fixed; border-radius: 18px; box-shadow: 0 0 0 9999px rgba(12, 38, 52, .42); border: 2px solid #F1D58E; transition: left .3s ease, top .3s ease, width .3s ease, height .3s ease; }
+.tour-card { position: fixed; pointer-events: auto; width: min(340px, calc(100vw - 24px)); padding: 16px 18px 14px; border-radius: 14px 14px 14px 4px; animation: in .3s ease-out; transition: left .3s ease, top .3s ease; }
+.tour-card h2 { font: 650 21px/1.15 Fraunces, Georgia, serif; margin: 2px 0 6px; letter-spacing: -.01em; }
+.tour-card p { margin: 0; font-size: 14.5px; }
+.tour-card p.kicker { font-size: 13px; }
+.tour-dots { display: flex; gap: 5px; margin: 12px 0 0; }
+.tour-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); }
+.tour-dots i.done { background: #A6C9BC; } .tour-dots i.on { background: var(--ochre); }
+.tour-card .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 10px; }
+.tour-card .row .primary, .tour-card .row .secondary { min-height: 40px; padding: 8px 16px; }
+.tour-skip { margin-right: auto; color: var(--ink2); font-weight: 600; font-size: 13.5px; min-height: 40px; }
+.ts-howto { margin: 12px 2px 0; font-size: 14px; color: rgba(251, 246, 234, .9); text-shadow: 0 1px 8px rgba(8, 30, 42, .6); }
+.ts-howto .link { color: #FBF6EA; font-size: 14px; text-shadow: inherit; }
+@media (prefers-reduced-motion: reduce) { .tour-card, .tour-spot { animation: none; transition: none; } }
