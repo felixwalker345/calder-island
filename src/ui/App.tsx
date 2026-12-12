@@ -8,6 +8,7 @@ import { SandboxPanel } from './SandboxPanel';
 import { ResearchPanel, type ResearchTab } from '../research/ResearchPanel';
 import { Briefing, LeaveDialog, ObjectivesCard, ScenarioResult, TitleScreen } from './Campaign';
 import { EndSummaryCard } from './EndSummary';
+import { JournalNote } from '../research/JournalTab';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -77,6 +78,7 @@ export function App() {
         {ui.mode === 'sandbox' && sandboxOpen && !research && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} />}
         {!ui.extinct && !(research && !wide) && (wide || !inspecting) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
         {!research && <PopulationCard ui={ui} onResearch={() => openResearch()} />}
+        {!research && !ui.extinct && <JournalNote log={game.research} onRead={() => openResearch('journal')} />}
         {research && <ResearchPanel log={game.research} tab={tab} setTab={setTab} onClose={() => setResearch(false)} />}
         <div className="toasts" aria-live="polite">{ui.toasts.map(t => <div key={t.id} className={'card toast ' + t.tone}>{t.text}</div>)}</div>
         {ui.extinct && !research && game.summary() && <EndSummaryCard game={game} ui={ui} s={game.summary()!} onNotes={() => openResearch('timeline')} />}
