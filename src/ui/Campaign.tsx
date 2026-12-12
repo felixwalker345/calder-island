@@ -9,6 +9,7 @@ import type { Game, UiState } from '../core/game';
 import { SCENARIOS, isUnlocked, scenarioById, totalStars, type CampaignView, type ScenarioDef } from '../campaign';
 import type { SaveSummary } from '../save';
 import { DAYS_PER_SEASON, DAYS_PER_YEAR } from '../simulation/types';
+import { resetTour, tourSeen } from '../tutorial/tour';
 
 // ------------------------------------------------------------------ small pieces
 
@@ -62,6 +63,7 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
               {stars > 0 && <span className="mstar"><Leaf on />{stars} of {SCENARIOS.length * 3} leaves</span>}
             </button>
           </div>
+          <HowToPlay />
           {ui.saved && <p className="ts-note">Starting a new island or scenario replaces your saved island. Campaign leaves are always kept.</p>}
         </div>
       ) : (
@@ -81,6 +83,17 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Replays the opening tour on the next island the student opens. */
+function HowToPlay() {
+  const [queued, setQueued] = useState(() => !tourSeen());
+  return (
+    <p className="ts-howto">
+      {queued ? <span>A short tour will show you around when you open an island.</span>
+        : <button className="link" onClick={() => { resetTour(); setQueued(true); }}>How to play: replay the tour</button>}
+    </p>
   );
 }
 

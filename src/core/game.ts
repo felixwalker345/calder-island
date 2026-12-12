@@ -292,6 +292,12 @@ export class Game {
     if (this.renderer.follow) this.renderer.zoomTo(Math.max(this.renderer.cam.tz, this.renderer.fitZ * 2.2));
     this.publish();
   }
+  /** For the opening tour: select (and follow) a grown skink, for players who can't find one to tap. */
+  pickSkink() {
+    const grown = this.sim.organisms.filter(o => o.alive && (o.stage === 'adult' || o.stage === 'juvenile'));
+    const pool = grown.length ? grown : this.sim.organisms.filter(o => o.alive && o.stage !== 'egg');
+    if (pool.length) this.select(pool[Math.floor(Math.random() * pool.length)].id, true);
+  }
   toggleFollow() { this.select(this.renderer.selectedId, !this.renderer.follow); }
   zoom(f: number) { this.renderer.zoomTo(this.renderer.cam.tz * f); }
   organism(id: number | null): Organism | undefined { return this.sim.get(id); }

@@ -10,6 +10,8 @@ import { Briefing, LeaveDialog, ObjectivesCard, ScenarioResult, TitleScreen } fr
 import { EndSummaryCard } from './EndSummary';
 import { JournalNote } from '../research/JournalTab';
 import { sound } from '../audio/sound';
+import { Tutorial } from './Tutorial';
+import { tourSeen } from '../tutorial/tour';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -47,6 +49,11 @@ export function App() {
   // a new run (title, sandbox or scenario) starts with every panel closed
   const run = game?.sim;
   useEffect(() => { setResearch(false); setSandboxOpen(false); setLeaving(false); setReviewed(null); }, [run]);
+  // the opening tour, the first time a student opens an island (or after "How to play" on the title screen)
+  const [touring, setTouring] = useState(false);
+  useEffect(() => { setTouring(ui.screen === 'game' && !tourSeen()); }, [run, ui.screen]);
+  const showTour = touring && game && ui.screen === 'game' && ui.campaign?.status !== 'briefing' && !ui.extinct && !leaving;
+  useEffect(() => { if (showTour) { setResearch(false); setSandboxOpen(false); } }, [showTour]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey || document.getElementById('titlescreen')) return;
@@ -95,6 +102,7 @@ export function App() {
         {(ui.campaign?.status === 'won' || ui.campaign?.status === 'failed') && reviewed !== runKey && !research && (
           <ScenarioResult game={game} c={ui.campaign} onReview={() => { setReviewed(runKey); game.setSpeed(1); }} />
         )}
+        {showTour && <Tutorial game={game} ui={ui} onDone={() => setTouring(false)} />}
         {leaving && <LeaveDialog game={game} ui={ui} onClose={() => setLeaving(false)} />}
       </>}
     </>
