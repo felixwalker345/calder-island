@@ -18,6 +18,7 @@ import {
 import {
   browserStore, captureRun, migrate, readSave, restoreRun, writeSave, type RunState, type SavedView, type SaveStore, type SaveSummary,
 } from '../save';
+import { sound } from '../audio/sound';
 
 export type Speed = 0 | 1 | 6;
 export const SPEEDS: Speed[] = [0, 1, 6];
@@ -81,6 +82,10 @@ export class Game {
   private listeners = new Set<() => void>();
   private ui: UiState;
   private firstHatchShown = false;
+  /** ?fps in the address shows a small frame-rate readout, for checking performance on a real device. */
+  private fpsMeter = typeof location !== 'undefined' && new URLSearchParams(location.search).has('fps') ? makeFpsMeter() : null;
+  /** Journal entries already heard about (-1 until the first frame of a run, so a loaded save stays quiet). */
+  private journalSeen = -1;
   private readonly store: SaveStore | null = browserStore();
   private saved: SaveSummary | null = null;
   private lastSave = 0;
@@ -131,7 +136,8 @@ export class Game {
   private adopt(r: RunState) {
     this.sim = r.sim; this.env = r.env; this.log = r.log; this.campaign = r.campaign; this.research = r.research;
     this.campaignStatus = r.campaign?.status ?? '';
-    this.summaryCache = null;
+    this.summaryCache = null; this.journalSeen = -1;
+    this.renderer.scars = this.env.grid;
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
     this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;
     this.renderer.selectedId = null; this.renderer.follow = false;
@@ -228,8 +234,8 @@ export class Game {
     for (const n of c.drainNotices()) this.toast(`${n.title}: ${n.text}`, 'info');
     if (c.status !== this.campaignStatus) {
       this.campaignStatus = c.status;
-      if (c.status === 'won') { this.progress = recordResult(c.def.id, c.starCount()); this.speed = 0; }
-      if (c.status === 'failed') this.speed = 0;
+      if (c.status === 'won') { this.progress = recordResult(c.def.id, c.starCount()); this.speed = 0; sound.cue('won'); }
+      if (c.status === 'failed') { this.speed = 0; sound.cue('failed'); }
       this.save();
       this.publish();
     }
@@ -240,7 +246,7 @@ export class Game {
   chooseIntervention(kind: InterventionKind) {
     if (this.targeting === kind) { this.cancelTargeting(); return; }
     const opt = this.env.interventionOptions().find(o => o.kind === kind)!;
-    if (!opt.available) { this.toast(refusalText(opt.cooldownDaysLeft > 0 ? 'onCooldown' : 'notEnoughPoints', opt.label), 'warn'); return; }
+    if (!opt.available) { this.toast(refusalText(opt.cooldownDaysLeft > 0 ? 'onCooldown' : 'notEnoughPoints', opt.label), 'warn'); sound.cue('refuse'); return; }
     if (!opt.targetsHabitat) { this.intervene(kind, null); return; }
     this.targeting = kind; this.renderer.target = kind; this.publish();
   }
@@ -249,8 +255,8 @@ export class Game {
     const r = this.env.applyIntervention({ kind, habitat: habitat ?? undefined });
     const label = this.env.interventionOptions().find(o => o.kind === kind)!.label;
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
-    if (r.ok) { this.toast(appliedText(kind, habitat), 'info'); this.renderer.flash(habitat, kind); }
-    else this.toast(refusalText(r.reason, label), 'warn');
+    if (r.ok) { this.toast(appliedText(kind, habitat), 'info'); this.renderer.flash(habitat, kind); sound.cue('intervene'); }
+    else { this.toast(refusalText(r.reason, label), 'warn'); sound.cue('refuse'); }
     this.publish();
     return r;
   }
@@ -272,11 +278,12 @@ export class Game {
   /** Turns the environment's own notices (seasons, events) into toasts. */
   private readEnvNotices() {
     for (const n of this.env.drainNotices()) {
-      if (n.type === 'eventStarted') this.toast(`${n.title}: ${n.message}`, 'info');
-      else if (n.type === 'eventEnded') this.toast(n.message, 'info');
+      if (n.type === 'eventStarted') { this.toast(`${n.title}: ${n.message}`, 'info'); sound.cue('event'); }
+      else if (n.type === 'eventEnded') { this.toast(n.message, 'info'); sound.cue('eventEnd'); }
     }
   }
   select(id: number | null, follow?: boolean) {
+    if (id != null && id !== this.renderer.selectedId) sound.cue('select');
     this.renderer.selectedId = id;
     const o = this.sim.get(id);
     if (o && this.campaign) this.campaign.inspected(o);
@@ -293,7 +300,7 @@ export class Game {
     if (this.mode === 'campaign' && this.campaign) this.startScenario(this.campaign.def.id, seed);
     else this.startSandbox(seed);
   }
-  setPanels(left: number, bottom: number) { this.renderer.resize(left, bottom); }
+  setPanels(left: number, bottom: number, top = 0) { this.renderer.resize(left, bottom, top); }
 
   private toast(text: string, tone: Toast['tone']) {
     const t = { id: ++this.toastId, text, tone };
@@ -308,9 +315,9 @@ export class Game {
     const list: SimEvent[] = s.events.slice(-Math.min(fresh, s.events.length));
     for (const e of list) {
       if (e.kind === 'birth' && !this.firstHatchShown) { this.firstHatchShown = true; this.toast('The first eggs have hatched. Click a hatchling to see what it inherited.', 'info'); }
-      else if (e.kind === 'mutation') this.toast(`New variation: an egg of skink No. ${String(s.get(e.id)?.motherId ?? '?')} carries a mutation, ${e.from} to ${e.to}`, 'info');
-      else if (e.kind === 'death' && e.id === this.renderer.selectedId) this.toast(`Skink No. ${e.id} has died (${CAUSE[e.cause]})`, 'warn');
-      else if (e.kind === 'extinction') this.toast('The last skink on Wren Island has died.', 'warn');
+      else if (e.kind === 'mutation') { sound.cue('mutation'); this.toast(`New variation: an egg of skink No. ${String(s.get(e.id)?.motherId ?? '?')} carries a mutation, ${e.from} to ${e.to}`, 'info'); }
+      else if (e.kind === 'death' && e.id === this.renderer.selectedId) { this.toast(`Skink No. ${e.id} has died (${CAUSE[e.cause]})`, 'warn'); sound.cue('loss'); }
+      else if (e.kind === 'extinction') { this.toast('The last skink on Wren Island has died.', 'warn'); sound.cue('extinct'); }
     }
   }
 
@@ -336,7 +343,12 @@ export class Game {
       this.renderer.render(this.sim.snapshot(), now, dt);
       const sel = this.renderer.selectedId != null ? this.renderer.rigs.get(this.renderer.selectedId) : undefined;
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
+      this.fpsMeter?.(now);
       this.readEvents(); this.readEnvNotices(); this.readCampaign();
+      const found = this.research.journal.entries.length;
+      if (found > this.journalSeen && this.journalSeen >= 0 && this.screen === 'game') sound.cue('discovery');
+      this.journalSeen = found;
+      sound.ambient({ raining: this.renderer.raining, season: this.ui.season, speed: this.speed, active: this.screen === 'game' });
       if (now - this.lastUi > 0.25) { this.lastUi = now; this.publish(); }
       if (this.screen === 'game' && now - this.lastSave > AUTOSAVE_SECONDS) this.save();
       this.raf = requestAnimationFrame(frame);
@@ -365,8 +377,28 @@ export class Game {
   attachInput(canvas: HTMLCanvasElement): () => void {
     let drag: { x: number; y: number; cx: number; cy: number; moved: number } | null = null;
     const r = this.renderer;
-    const down = (e: PointerEvent) => { canvas.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, cx: r.cam.tx, cy: r.cam.ty, moved: 0 }; };
+    // two-finger pinch zooms about the midpoint between the fingers
+    const touches = new Map<number, { x: number; y: number }>();
+    let pinch: { d: number; z: number; wx: number; wy: number } | null = null;
+    const startPinch = () => {
+      const [a, b] = [...touches.values()]; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, w = r.toWorld(mx, my);
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: r.cam.tz, wx: w.x, wy: w.y }; drag = null;
+    };
+    const down = (e: PointerEvent) => {
+      canvas.setPointerCapture(e.pointerId); touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) { startPinch(); return; }
+      if (touches.size > 2) return;
+      drag = { x: e.clientX, y: e.clientY, cx: r.cam.tx, cy: r.cam.ty, moved: 0 };
+    };
     const move = (e: PointerEvent) => {
+      if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && touches.size >= 2) {
+        const [a, b] = [...touches.values()]; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        r.zoomTo(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d); r.cam.z = r.cam.tz;
+        if (r.follow) { r.follow = false; this.publish(); }
+        const w = r.toWorld(mx, my); r.cam.x += pinch.wx - w.x; r.cam.y += pinch.wy - w.y; r.cam.tx = r.cam.x; r.cam.ty = r.cam.y;
+        return;
+      }
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved = Math.max(drag.moved, Math.hypot(dx, dy));
         if (drag.moved > 5) { canvas.classList.add('drag'); if (r.follow) { r.follow = false; this.publish(); } r.cam.tx = r.cam.x = drag.cx - dx / r.cam.z; r.cam.ty = r.cam.y = drag.cy - dy / r.cam.z; }
@@ -376,6 +408,8 @@ export class Game {
       canvas.classList.toggle('hover', r.pick(e.clientX, e.clientY) != null);
     };
     const up = (e: PointerEvent) => {
+      touches.delete(e.pointerId);
+      if (pinch) { if (touches.size < 2) pinch = null; drag = null; return; }
       canvas.classList.remove('drag');
       if (drag && drag.moved <= 5) {
         if (this.targeting) {
@@ -396,13 +430,25 @@ export class Game {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && this.targeting) { this.cancelTargeting(); return; } if ((e.target as HTMLElement).closest('input,textarea,button')) return; if (e.key === ' ') { e.preventDefault(); this.setSpeed(this.speed ? 0 : 1); } };
     const leave = (e: PointerEvent) => { if (this.targeting && e.pointerType === 'mouse') this.setHoverHabitat(null); };
     const resize = () => r.resize();
-    canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointerleave', leave);
+    canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up); canvas.addEventListener('pointerleave', leave);
     canvas.addEventListener('wheel', wheel, { passive: false }); window.addEventListener('keydown', key); window.addEventListener('resize', resize);
     return () => {
-      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointerleave', leave);
+      canvas.removeEventListener('pointerdown', down); canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', up); canvas.removeEventListener('pointerleave', leave);
       canvas.removeEventListener('wheel', wheel); window.removeEventListener('keydown', key); window.removeEventListener('resize', resize);
     };
   }
+}
+
+function makeFpsMeter() {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:99;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,.55);padding:2px 8px;border-radius:6px;pointer-events:none';
+  document.body.appendChild(el);
+  let n = 0, t0 = 0, worst = 0, last = 0;
+  return (now: number) => {
+    if (last) worst = Math.max(worst, now - last); last = now; n++;
+    if (!t0) t0 = now;
+    if (now - t0 >= 1) { el.textContent = `${(n / (now - t0)).toFixed(0)} fps · worst ${(worst * 1000).toFixed(0)} ms`; n = 0; t0 = now; worst = 0; }
+  };
 }
 
 const randomSeed = () => (Math.random() * 1e9) | 0;

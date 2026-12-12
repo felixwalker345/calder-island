@@ -6,7 +6,7 @@ import type { Organism, Season, SimSnapshot } from '../simulation/types';
 import { LIFE } from '../organisms/lifecycle';
 import { getIsland, HAB, type Island } from '../world/island';
 import { DEEP_SEA, bakeTerrain, coastPath, makeCoastTable } from './terrain';
-import { makeTreeSprite, type Sprite } from './sprites';
+import { makeTreeSprite, spriteLevel, type Sprite } from './sprites';
 import { SkinkRig, drawEgg } from './skinkRig';
 import { INK, mulberry } from './color';
 import { bakeHabitatMask, type HabitatMask } from './habitatMask';
@@ -16,10 +16,23 @@ type TargetHabitat = typeof TARGETS[number];
 
 export interface Camera { x: number; y: number; z: number; tx: number; ty: number; tz: number }
 interface Tuft { x: number; y: number; h: number; n: number; pal: number; ph: number; fl: number }
+interface Bit { x: number; y: number; vx: number; vy: number; life: number; c: string; size?: number; grav?: number; max?: number; shape?: 'dot' | 'leaf' | 'drop' }
+/** What an intervention scatters where it lands: colour (r,g,b list), motion and shape. */
+const LANDING: Record<string, { c: string[]; up: number; grav: number; shape: Bit['shape']; size: number; n: number }> = {
+  supplementFood: { c: ['214,164,74', '170,118,58', '236,204,120'], up: 26, grav: 60, shape: 'dot', size: 3.2, n: 98 },
+  irrigate: { c: ['170,220,235', '120,190,215', '225,245,250'], up: 30, grav: 70, shape: 'drop', size: 2.9, n: 112 },
+  buildShelter: { c: ['120,86,56', '150,112,72', '96,70,46'], up: 20, grav: 50, shape: 'leaf', size: 4.0, n: 56 },
+  restoreVegetation: { c: ['126,178,82', '168,206,110', '92,150,66'], up: 36, grav: -6, shape: 'leaf', size: 4.3, n: 98 },
+  firebreak: { c: ['196,180,150', '168,150,120', '220,205,175'], up: 14, grav: 20, shape: 'dot', size: 4.3, n: 70 },
+  seedClouds: { c: ['200,225,240', '235,245,250'], up: -40, grav: 90, shape: 'drop', size: 2.9, n: 224 },
+};
+const ATMO: Record<string, string> = { drought: '214,168,92', heatwave: '255,140,64', coldSnap: '178,210,245', wildfire: '96,72,60', foodCrash: '150,140,110', foodBoom: '200,230,140' };
+const ATMO_MAX: Record<string, number> = { drought: 0.12, heatwave: 0.11, coldSnap: 0.18, wildfire: 0.1, foodCrash: 0.06, foodBoom: 0.05 };
 interface Reed { x: number; y: number; n: number; h: number; ph: number; cat: boolean }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const TUFT_COL = [['#6E9443', '#A9C86B', '#C6D884'], ['#8F8A55', '#C8BF7A', '#DCD39A'], ['#5E8F4D', '#8DB560', '#A9C87A']];
+const FLOWER = ['', '#FFF8E6', '#F4D35E', '#D9A5D6'];
 const SEASON_TINT: Record<Season, string | null> = { spring: null, summer: 'rgba(255,214,120,.05)', autumn: 'rgba(214,140,60,.09)', winter: 'rgba(190,210,235,.14)' };
 
 export class Renderer {
@@ -48,13 +61,29 @@ export class Renderer {
   private drops: { x: number; y: number; l: number }[] = [];
   private ripples: { x: number; y: number; a: number }[] = [];
   private flies: { x: number; y: number; vx: number; vy: number; ph: number; c: string }[] = [];
-  private bits: { x: number; y: number; vx: number; vy: number; life: number; c: string }[] = [];
+  private bits: Bit[] = [];
+  /** Eased strength (0..1) of each event's atmosphere, so tints fade in and out. */
+  private atmo: Record<string, number> = {};
+  private fire: { x: number; y: number; r: number; k: number } | null = null;
+  /** The environment's burn-scar grid (0..1 per food cell); scorched ground is painted from it. */
+  scars: { w: number; h: number; cell: number; scar: Float32Array } | null = null;
+  private scarCanvas: HTMLCanvasElement | null = null; private scarSum = -1; private scarCheck = 0;
+  private fireBits: { x: number; y: number; vx: number; vy: number; life: number; max: number; smoke: boolean; s: number }[] = [];
   private grain: CanvasPattern | null = null;
   private rain = 0;
+  /** True while it is visibly raining (the eased rain level), for the soundscape. */
+  get raining() { return this.rain > 0.3; }
+  /** Screen-space caches: the terrain under a still camera, and the light/vignette/grain grade. */
+  private ground: { c: HTMLCanvasElement; key: string } | null = null;
+  private grade: { c: HTMLCanvasElement; key: string } | null = null;
+  private cloudSprite: HTMLCanvasElement | null = null;
+  private objs: { y: number; k: number; o: unknown }[] = [];
+  private heads: number[] = [];
+  private tuftWind = new Float32Array(0);
   private prevStage = new Map<number, Organism['stage']>();
 
   constructor(readonly canvas: HTMLCanvasElement) {
-    this.g = canvas.getContext('2d')!;
+    this.g = canvas.getContext('2d', { alpha: false })!;
     this.isl = getIsland();
     const scale = (window.devicePixelRatio || 1) >= 1.5 ? 3 : 2;
     this.terrain = bakeTerrain(this.isl, scale);
@@ -66,16 +95,31 @@ export class Renderer {
 
   // ------------------------------------------------------------ view
 
-  resize(panelLeft = this.panelLeft, panelBottom = this.panelBottom): void {
-    this.panelLeft = panelLeft; this.panelBottom = panelBottom;
-    const c = this.canvas; this.dpr = Math.min(2, window.devicePixelRatio || 1);
+  resize(panelLeft = this.panelLeft, panelBottom = this.panelBottom, panelTop = this.panelTop): void {
+    this.panelLeft = panelLeft; this.panelBottom = panelBottom; this.panelTop = panelTop;
+    const c = this.canvas; this.dpr = Math.max(Math.min(1, window.devicePixelRatio || 1), Math.min(2, window.devicePixelRatio || 1) * this.resScale);
     this.cw = c.clientWidth; this.ch = c.clientHeight; c.width = Math.round(this.cw * this.dpr); c.height = Math.round(this.ch * this.dpr);
-    this.offX = panelLeft / 2; this.offY = -panelBottom / 2;
+    this.offX = panelLeft / 2; this.offY = (panelTop - panelBottom) / 2;
     const old = this.fitZ;
-    this.fitZ = Math.min((this.cw - panelLeft) / 1420, (this.ch - panelBottom) / 900);
+    // on a narrow portrait screen, fill the width with the island's heart and let the player pan to the coast
+    const fitW = this.cw < 761 && this.ch > this.cw ? 1060 : 1420;
+    this.fitZ = Math.min((this.cw - panelLeft) / fitW, (this.ch - panelBottom - panelTop) / 900);
     this.cam.z *= this.fitZ / old; this.cam.tz *= this.fitZ / old;
   }
-  panelLeft = 0; panelBottom = 0;
+  panelLeft = 0; panelBottom = 0; panelTop = 0;
+  /**
+   * Safety net for slow devices: on a high-density screen that cannot keep up, render a little below
+   * native density (never below one pixel per CSS pixel, so standard screens are never affected).
+   */
+  private resScale = 1;
+  private slowFor = 0; private frameEma = 1 / 60;
+  private adapt(dt: number): void {
+    if (dt <= 0 || dt > 0.25) return;
+    this.frameEma += (dt - this.frameEma) * 0.05;
+    const room = Math.min(2, window.devicePixelRatio || 1) * this.resScale > 1.01;
+    this.slowFor = this.frameEma > 1 / 40 && room ? this.slowFor + dt : 0;
+    if (this.slowFor > 3) { this.slowFor = 0; this.frameEma = 1 / 60; this.resScale = Math.max(0.5, this.resScale - 0.15); this.resize(); }
+  }
   toWorld(sx: number, sy: number) { return { x: (sx - this.cw / 2 - this.offX) / this.cam.z + this.cam.x, y: (sy - this.ch / 2 - this.offY) / this.cam.z + this.cam.y }; }
   zoomTo(z: number) { this.cam.tz = clamp(z, this.fitZ * 0.85, this.fitZ * 4.2); }
   pick(sx: number, sy: number): number | null {
@@ -87,6 +131,19 @@ export class Renderer {
   /** Brief glow over the habitat an intervention just landed on (the whole island when null). */
   flash(habitat: string | null, _kind?: string): void {
     this.flashes.push({ habitats: habitat ? [habitat] : TARGETS, t0: performance.now() / 1000 });
+    const L = _kind ? LANDING[_kind] : undefined; if (!L) return;
+    // scatter over the part of the habitat the player can see
+    const cam = this.cam, hw = (this.cw / 2) / cam.z, hh = (this.ch / 2) / cam.z, cx = cam.x - this.offX / cam.z, cy = cam.y - this.offY / cam.z;
+    const want = habitat ? HAB[habitat as TargetHabitat] : -1;
+    for (let n = 0, made = 0; n < L.n * 12 && made < L.n; n++) {
+      const x = cx + (Math.random() * 2 - 1) * hw, y = cy + (Math.random() * 2 - 1) * hh;
+      const code = this.isl.habitatCodeAt(x, y);
+      if (want >= 0 ? code !== want : this.isl.coastS_at(x, y) > 0.97) continue;
+      made++;
+      const life = 0.9 + Math.random() * 0.9, sky = L.up < 0;
+      this.bits.push({ x, y: sky ? y - 60 - Math.random() * 40 : y, vx: (Math.random() - 0.5) * 18, vy: sky ? 40 + Math.random() * 30 : -L.up * (0.5 + Math.random()), life: life + Math.random() * 0.4 * made / L.n, max: life,
+        c: L.c[(Math.random() * L.c.length) | 0], size: L.size * (0.7 + Math.random() * 0.6), grav: L.grav, shape: L.shape });
+    }
   }
   private mask(h: string): HabitatMask {
     const code = HAB[h as TargetHabitat];
@@ -131,6 +188,7 @@ export class Renderer {
       if (rnd() < p && farTree(x, y)) this.tufts.push({ x, y, h: h === HAB.uplands ? R(5, 8) : R(6, 11), n: 3 + ((rnd() * 3) | 0), pal: h === HAB.uplands ? 1 : h === HAB.grassland ? 0 : 2, ph: R(0, 6), fl: h === HAB.grassland && rnd() < 0.22 ? ((rnd() * 3) | 0) + 1 : 0 });
     }
     this.tufts.sort((a, b) => a.y - b.y);
+    this.tuftWind = new Float32Array(this.tufts.length);
     for (const p of isl.ponds) for (let i = 0; i < Math.round(p.rx / 3.2); i++) {
       const a = R(0, 6.283), f = R(1, 1.35); const x = p.x + Math.cos(a) * p.rx * f, y = p.y + Math.sin(a) * p.ry * f;
       if (isl.coastS_at(x, y) < 0.92) this.reeds.push({ x, y, n: 4 + ((rnd() * 4) | 0), h: R(13, 24), ph: R(0, 6), cat: rnd() < 0.5 });
@@ -174,21 +232,30 @@ export class Renderer {
   // ------------------------------------------------------------ frame
 
   render(snap: SimSnapshot, t: number, dt: number): void {
+    this.adapt(dt);
     const g = this.g, cam = this.cam, isl = this.isl;
     // camera easing
     const sel = this.selectedId != null ? this.rigs.get(this.selectedId) : undefined;
     if (this.follow && sel && !sel.dead) { cam.tx = sel.pts[0].x; cam.ty = sel.pts[0].y + 8; }
     const f = Math.min(1, dt * 4); cam.z += (cam.tz - cam.z) * f; cam.x += (cam.tx - cam.x) * f; cam.y += (cam.ty - cam.y) * f;
     if (!this.follow) { cam.tx = clamp(cam.tx, 150, 1450); cam.ty = clamp(cam.ty, 90, 910); }
+    // settle exactly once the ease is sub-pixel, so the cached ground can be reused
+    if (Math.abs(cam.tz - cam.z) < cam.z * 2e-4 && Math.abs(cam.tx - cam.x) * cam.z < 0.02 && Math.abs(cam.ty - cam.y) * cam.z < 0.02) { cam.z = cam.tz; cam.x = cam.tx; cam.y = cam.ty; }
     this.rain += ((snap.env.raining ? 1 : 0) - this.rain) * Math.min(1, dt * 1.2);
 
     const { cw, ch, dpr } = this; const z = cam.z, px = z * dpr;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = DEEP_SEA; g.fillRect(0, 0, cw, ch);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.groundLayer(), 0, 0);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.save(); g.translate(cw / 2 + this.offX, ch / 2 + this.offY); g.scale(z, z); g.translate(-cam.x, -cam.y);
     const v = { x0: cam.x - (cw / 2 + this.offX) / z - 60, x1: cam.x + (cw / 2 - this.offX) / z + 60, y0: cam.y - (ch / 2 + this.offY) / z - 60, y1: cam.y + (ch / 2 - this.offY) / z + 90 };
     const vis = (x: number, y: number) => x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1;
-    g.imageSmoothingQuality = 'high'; g.drawImage(this.terrain, 0, 0, isl.width, isl.height);
     if (this.target || this.flashes.length) this.drawTargetFill(g, t);
+    // events: ease each atmosphere toward its target; track the wildfire's area
+    const live = snap.env.activeEvents; const fe = live.find(e => e.kind === 'wildfire' && e.area);
+    if (fe?.area) this.fire = { ...fe.area, k: this.fire?.k ?? 0 };
+    if (this.fire) this.fire.k += ((fe ? 1 : 0) - this.fire.k) * Math.min(1, dt * 0.5);
+    for (const k in ATMO) { const e = live.find(x => x.kind === k); const want = e ? ATMO_MAX[k] * (0.6 + 0.4 * e.severity) : 0; this.atmo[k] = (this.atmo[k] ?? 0) + (want - (this.atmo[k] ?? 0)) * Math.min(1, dt * 0.7); }
+    this.drawFireGround(g, t);
 
     // sea marks and glints
     g.lineCap = 'round'; g.lineWidth = 1.5;
@@ -212,10 +279,12 @@ export class Renderer {
       g.strokeStyle = `rgba(225,245,238,${0.25 + 0.2 * Math.sin(t * 1.3 + i)})`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.stroke();
     }
     // grass, batched by colour
+    const tw = this.tuftWind;
+    for (let i = 0; i < this.tufts.length; i++) { const u = this.tufts[i]; tw[i] = vis(u.x, u.y) ? this.wind(u.x, u.y, t) : NaN; }
     for (let pi = 0; pi < 3; pi++) for (let ci = 0; ci < 3; ci++) {
       g.strokeStyle = TUFT_COL[pi][ci]; g.lineWidth = ci === 0 ? 1.7 : 1.2; g.beginPath();
-      for (const u of this.tufts) {
-        if (u.pal !== pi || !vis(u.x, u.y)) continue; const w = this.wind(u.x, u.y, t) + Math.sin(t * 2.2 + u.ph) * 0.06;
+      for (let i = 0; i < this.tufts.length; i++) {
+        const u = this.tufts[i]; if (u.pal !== pi || tw[i] !== tw[i]) continue; const w = tw[i] + Math.sin(t * 2.2 + u.ph) * 0.06;
         for (let b = 0; b < u.n; b++) {
           if ((b + ci) % 3 !== 0 && ci !== 0) continue;
           const bx = u.x + (b - (u.n - 1) / 2) * 1.7 + (ci ? -0.4 : 0.4), lean = (b - (u.n - 1) / 2) * 0.28, h = u.h * (1 - 0.12 * Math.abs(b - (u.n - 1) / 2));
@@ -224,31 +293,43 @@ export class Renderer {
       }
       g.stroke();
     }
-    for (const u of this.tufts) { if (!u.fl || !vis(u.x, u.y)) continue; const w = this.wind(u.x, u.y, t); g.fillStyle = ['', '#FFF8E6', '#F4D35E', '#D9A5D6'][u.fl]; g.beginPath(); g.arc(u.x + w * u.h * 0.55, u.y - u.h - 1, 1.7, 0, 6.283); g.fill(); }
+    for (let fl = 1; fl <= 3; fl++) {
+      g.fillStyle = FLOWER[fl]; g.beginPath();
+      for (let i = 0; i < this.tufts.length; i++) { const u = this.tufts[i]; if (u.fl !== fl || tw[i] !== tw[i]) continue; const x = u.x + tw[i] * u.h * 0.55, y = u.y - u.h - 1; g.moveTo(x + 1.7, y); g.arc(x, y, 1.7, 0, 6.283); }
+      g.fill();
+    }
     // reeds
-    g.lineWidth = 1.3; g.strokeStyle = '#6F8C46'; g.beginPath(); const heads: number[][] = [];
+    g.lineWidth = 1.3; g.strokeStyle = '#6F8C46'; g.beginPath(); const heads = this.heads; heads.length = 0;
     for (const r of this.reeds) {
       if (!vis(r.x, r.y)) continue; const w = this.wind(r.x, r.y, t) * 1.2 + Math.sin(t * 1.4 + r.ph) * 0.08;
-      for (let b = 0; b < r.n; b++) { const bx = r.x + (b - r.n / 2) * 1.6, h = r.h * (0.7 + (0.3 * ((b * 7) % 3)) / 2); const ex = bx + w * h * 0.45 + (b - r.n / 2) * 0.8, ey = r.y - h; g.moveTo(bx, r.y); g.quadraticCurveTo(bx + w * h * 0.1, r.y - h * 0.6, ex, ey); if (r.cat && b % 2 === 0) heads.push([ex, ey, w]); }
+      for (let b = 0; b < r.n; b++) { const bx = r.x + (b - r.n / 2) * 1.6, h = r.h * (0.7 + (0.3 * ((b * 7) % 3)) / 2); const ex = bx + w * h * 0.45 + (b - r.n / 2) * 0.8, ey = r.y - h; g.moveTo(bx, r.y); g.quadraticCurveTo(bx + w * h * 0.1, r.y - h * 0.6, ex, ey); if (r.cat && b % 2 === 0) heads.push(ex, ey, w); }
     }
     g.stroke();
-    for (const [x, y, w] of heads) { g.save(); g.translate(x, y); g.rotate(w * 0.4); g.fillStyle = '#6B4A2E'; g.strokeStyle = INK; g.lineWidth = 0.6; g.beginPath(); g.ellipse(0, 2, 1.5, 3.4, 0, 0, 6.283); g.fill(); g.stroke(); g.restore(); }
+    if (heads.length) {
+      g.fillStyle = '#6B4A2E'; g.strokeStyle = INK; g.lineWidth = 0.6; g.beginPath();
+      for (let i = 0; i < heads.length; i += 3) { const x = heads[i], y = heads[i + 1], a = heads[i + 2] * 0.4; g.moveTo(x - Math.sin(a) * 2 + 1.5 * Math.cos(a), y + Math.cos(a) * 2 + 1.5 * Math.sin(a)); g.ellipse(x - Math.sin(a) * 2, y + Math.cos(a) * 2, 1.5, 3.4, a, 0, 6.283); }
+      g.fill(); g.stroke();
+    }
     // eggs
     for (const o of snap.organisms) if (o.stage === 'egg' && vis(o.pos.x, o.pos.y)) drawEgg(g, o, t, LIFE.incubationDays);
     // depth-sorted trees and skinks
-    const objs: [number, number, unknown][] = [];
-    for (const tr of isl.trees) if (vis(tr.x, tr.y)) objs.push([tr.y, 0, tr]);
-    for (const r of this.rigs.values()) { const c = r.centre; if (vis(c.x, c.y)) objs.push([c.y, 1, r]); }
-    objs.sort((a, b) => a[0] - b[0]);
-    for (const [, k, o] of objs) {
+    const pool = this.objs; let no = 0;
+    const put = (y: number, k: number, o: unknown) => { const e = pool[no] ?? (pool[no] = { y: 0, k: 0, o: null }); e.y = y; e.k = k; e.o = o; no++; };
+    for (const tr of isl.trees) if (vis(tr.x, tr.y)) put(tr.y, 0, tr);
+    for (const r of this.rigs.values()) { const c = r.centre; if (vis(c.x, c.y)) put(c.y, 1, r); }
+    const objs = pool.slice(0, no).sort((a, b) => a.y - b.y);
+    const base = g.getTransform();
+    for (const { k, o } of objs) {
       if (k === 0) {
         const tr = o as Island['trees'][number]; const sp = this.sprites[tr.kind];
         const sw = Math.sin(t * 0.9 + tr.phase) * 0.018 * (1 + this.rain * 1.5) + this.wind(tr.x, tr.y, t) * 0.01;
-        g.save(); g.translate(tr.x, tr.y); g.rotate(sw); g.scale(tr.scale, tr.scale); g.drawImage(sp.c, -sp.ox, -sp.oy, sp.w, sp.h); g.restore();
+        const cs = Math.cos(sw) * tr.scale, sn = Math.sin(sw) * tr.scale;
+        g.transform(cs, sn, -sn, cs, tr.x, tr.y); g.drawImage(spriteLevel(sp, px * tr.scale), -sp.ox, -sp.oy, sp.w, sp.h); g.setTransform(base);
       } else { const r = o as SkinkRig; r.draw(g, t, px, r.id === this.selectedId); }
     }
     // particles
-    for (let i = this.bits.length - 1; i >= 0; i--) { const c = this.bits[i]; c.life -= dt; if (c.life <= 0) { this.bits.splice(i, 1); continue; } c.x += c.vx * dt; c.y += c.vy * dt; c.vy += 30 * dt; g.fillStyle = `rgba(${c.c},${Math.min(1, c.life * 1.5)})`; g.fillRect(c.x, c.y, 1.4, 1.4); }
+    this.drawBits(g, t, dt);
+    this.drawFireAir(g, t, dt, !!fe);
     this.drawTargetEdges(g, t);
     // butterflies
     for (const b of this.flies) {
@@ -265,7 +346,9 @@ export class Renderer {
     // cloud shadows
     for (const c of this.clouds) {
       c.x += dt * 7; if (c.x > 1900) c.x = -300;
-      for (const [ox, oy, s] of c.parts) { const x = c.x + ox * c.r, y = c.y + oy * c.r, r = c.r * s; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(16,38,52,${0.12 + this.rain * 0.06})`); gr.addColorStop(1, 'rgba(16,38,52,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, 6.283); g.fill(); }
+      g.globalAlpha = 0.12 + this.rain * 0.06; const cs = this.cloud();
+      for (const [ox, oy, s] of c.parts) { const x = c.x + ox * c.r, y = c.y + oy * c.r, r = c.r * s; if (x + r < v.x0 || x - r > v.x1 || y + r < v.y0 || y - r > v.y1) continue; g.drawImage(cs, x - r, y - r, r * 2, r * 2); }
+      g.globalAlpha = 1;
     }
     if (this.rain > 0.05) {
       for (let i = 0; i < 3; i++) { const x = v.x0 + Math.random() * (v.x1 - v.x0), y = v.y0 + Math.random() * (v.y1 - v.y0); if (isl.coastS_at(x, y) > 1 || isl.inPond(x, y)) this.ripples.push({ x, y, a: 0 }); }
@@ -284,15 +367,104 @@ export class Renderer {
       g.restore();
     }
     // light, season grade, vignette, rain, paper grain
-    let gr = g.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, 'rgba(255,214,150,.10)'); gr.addColorStop(0.6, 'rgba(255,214,150,0)'); gr.addColorStop(1, 'rgba(20,50,80,.12)'); g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
-    const tint = SEASON_TINT[snap.env.season]; if (tint) { g.fillStyle = tint; g.fillRect(0, 0, cw, ch); }
-    gr = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75); gr.addColorStop(0, 'rgba(10,30,45,0)'); gr.addColorStop(1, 'rgba(10,30,45,.38)'); g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
+    for (const k in this.atmo) { const a = this.atmo[k]; if (a > 0.004) { g.fillStyle = `rgba(${ATMO[k]},${a})`; g.fillRect(0, 0, cw, ch); } }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.gradeLayer(snap.env.season), 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.rain > 0.01) {
       g.fillStyle = `rgba(50,70,90,${0.2 * this.rain})`; g.fillRect(0, 0, cw, ch); g.strokeStyle = `rgba(215,230,240,${0.45 * this.rain})`; g.lineWidth = 1; g.beginPath();
       for (const d of this.drops) { d.y += dt * (1.4 + d.l * 0.6); d.x += dt * 0.25; if (d.y > 1) { d.y -= 1; d.x = Math.random(); } if (d.x > 1) d.x -= 1; const x = d.x * cw, y = d.y * ch; g.moveTo(x, y); g.lineTo(x - 4 * d.l, y - 16 * d.l); }
       g.stroke();
     }
+  }
+
+  private drawBits(g: CanvasRenderingContext2D, t: number, dt: number): void {
+    let n = 0;
+    for (let i = 0; i < this.bits.length; i++) {
+      const c = this.bits[i]; c.life -= dt; if (c.life <= 0) continue; this.bits[n++] = c;
+      c.x += c.vx * dt; c.y += c.vy * dt; c.vy += (c.grav ?? 30) * dt; c.vx *= 1 - dt * 0.8;
+      const a = Math.min(1, c.life * 1.5, c.max ? (c.max + 0.4 - c.life) * 6 : 1), s = c.size ?? 1.4;
+      g.fillStyle = `rgba(${c.c},${a})`;
+      if (!c.shape || c.shape === 'dot') { g.fillRect(c.x - s / 2, c.y - s / 2, s, s); continue; }
+      g.beginPath();
+      if (c.shape === 'drop') g.ellipse(c.x, c.y, s * 0.55, s, 0, 0, 6.283);
+      else g.ellipse(c.x, c.y, s, s * 0.5, Math.sin(t * 3 + c.x) * 1.2, 0, 6.283);
+      g.fill();
+    }
+    this.bits.length = n;
+  }
+
+  /** Scorched ground, embers and smoke while a wildfire burns. Drawn on the ground, under trees and skinks. */
+  /** Burnt ground: charcoal where the fire went, fading as plants grow back (repainted only when the scars change). */
+  private drawFireGround(g: CanvasRenderingContext2D, t: number): void {
+    const S = this.scars; if (!S) return;
+    if (t > this.scarCheck) {
+      this.scarCheck = t + 0.5;
+      let sum = 0; for (let i = 0; i < S.scar.length; i++) sum += S.scar[i];
+      if (Math.abs(sum - this.scarSum) > 0.05 || (sum === 0) !== (this.scarSum === 0)) {
+        this.scarSum = sum;
+        if (sum > 0) {
+          const c = this.scarCanvas ?? (this.scarCanvas = document.createElement('canvas')); c.width = S.w; c.height = S.h;
+          const cg = c.getContext('2d')!; const im = cg.createImageData(S.w, S.h); const rnd = mulberry(11);
+          for (let i = 0; i < S.scar.length; i++) { const v = S.scar[i], p = i * 4, n = 0.85 + 0.3 * rnd(); im.data[p] = 46 * n; im.data[p + 1] = 34 * n; im.data[p + 2] = 27 * n; im.data[p + 3] = Math.min(255, v * 170 * n); }
+          cg.putImageData(im, 0, 0);
+        }
+      }
+    }
+    if (this.scarSum > 0 && this.scarCanvas) { g.save(); g.imageSmoothingEnabled = true; g.drawImage(this.scarCanvas, 0, 0, S.w * S.cell, S.h * S.cell); g.restore(); }
+  }
+  private drawFireAir(g: CanvasRenderingContext2D, t: number, dt: number, burning: boolean): void {
+    const f = this.fire; if (!f) return;
+    if (burning && dt > 0) {
+      for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r * 0.8; this.fireBits.push({ x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, vx: (Math.random() - 0.3) * 8, vy: -14 - Math.random() * 16, life: 1.6, max: 1.6, smoke: false, s: 1.6 + Math.random() * 1.4 }); }
+      if (Math.random() < dt * 5) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r * 0.6; this.fireBits.push({ x: f.x + Math.cos(a) * d, y: f.y + Math.sin(a) * d, vx: 6 + Math.random() * 4, vy: -10 - Math.random() * 6, life: 5, max: 5, smoke: true, s: 14 + Math.random() * 10 }); }
+    }
+    let n = 0; const cs = this.cloud();
+    for (const b of this.fireBits) {
+      b.life -= dt; if (b.life <= 0) continue; this.fireBits[n++] = b;
+      b.x += b.vx * dt; b.y += b.vy * dt; const k = b.life / b.max;
+      if (b.smoke) { const r = b.s * (1.8 - k); g.globalAlpha = 0.35 * k * (1 - k) * 4 * f.k; g.drawImage(cs, b.x - r, b.y - r, r * 2, r * 2); g.globalAlpha = 1; }
+      else { const fl = 0.6 + 0.4 * Math.sin(t * 18 + b.x); g.fillStyle = `rgba(255,${(150 + 80 * k) | 0},70,${k * fl})`; g.fillRect(b.x, b.y, b.s, b.s); }
+    }
+    this.fireBits.length = n;
+    if (!burning && f.k < 0.01 && !n) this.fire = null;
+  }
+
+  private screenCanvas(old: HTMLCanvasElement | undefined): HTMLCanvasElement {
+    const c = old ?? document.createElement('canvas'); const w = this.canvas.width, h = this.canvas.height;
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return c;
+  }
+  /** Sea and baked terrain as seen by the camera. Repainted only when the camera or canvas size changes. */
+  private groundLayer(): HTMLCanvasElement {
+    const { cam, cw, ch, dpr, isl } = this;
+    const key = `${this.canvas.width}x${this.canvas.height}|${cam.x}|${cam.y}|${cam.z}|${this.offX}|${this.offY}`;
+    if (this.ground?.key === key) return this.ground.c;
+    const c = this.screenCanvas(this.ground?.c); const g = c.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = DEEP_SEA; g.fillRect(0, 0, cw, ch);
+    g.translate(cw / 2 + this.offX, ch / 2 + this.offY); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(this.terrain, 0, 0, isl.width, isl.height);
+    this.ground = { c, key };
+    return c;
+  }
+  /** Warm light from the upper left, season tint, vignette and paper grain. Repainted on resize or season change. */
+  private gradeLayer(season: Season): HTMLCanvasElement {
+    const key = `${this.canvas.width}x${this.canvas.height}|${season}`;
+    if (this.grade?.key === key) return this.grade.c;
+    const c = this.screenCanvas(this.grade?.c); const g = c.getContext('2d')!; const { cw, ch, dpr } = this;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, cw, ch);
+    let gr = g.createLinearGradient(0, 0, cw, ch); gr.addColorStop(0, 'rgba(255,214,150,.10)'); gr.addColorStop(0.6, 'rgba(255,214,150,0)'); gr.addColorStop(1, 'rgba(20,50,80,.12)'); g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
+    const tint = SEASON_TINT[season]; if (tint) { g.fillStyle = tint; g.fillRect(0, 0, cw, ch); }
+    gr = g.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.35, cw / 2, ch / 2, Math.max(cw, ch) * 0.75); gr.addColorStop(0, 'rgba(10,30,45,0)'); gr.addColorStop(1, 'rgba(10,30,45,.38)'); g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
     if (this.grain) { g.globalAlpha = 0.07; g.fillStyle = this.grain; g.fillRect(0, 0, cw, ch); g.globalAlpha = 1; }
+    this.grade = { c, key };
+    return c;
+  }
+  /** One soft cloud-shadow puff; drawn scaled and faded instead of building a gradient per puff per frame. */
+  private cloud(): HTMLCanvasElement {
+    if (this.cloudSprite) return this.cloudSprite;
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d')!;
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64); gr.addColorStop(0, 'rgba(16,38,52,1)'); gr.addColorStop(1, 'rgba(16,38,52,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    return (this.cloudSprite = c);
   }
 }
 

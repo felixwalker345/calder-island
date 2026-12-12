@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Game, UiState } from '../core/game';
 import type { HabitatChip, InterventionView } from '../core/controls';
 import type { InterventionKind } from '../environment';
@@ -26,6 +26,12 @@ export function FieldKit({ game, ui, shift }: { game: Game; ui: UiState; shift: 
   const target = ui.targeting ? c.interventions.find(i => i.kind === ui.targeting) : undefined;
   const frac = c.points / c.pointsMax;
   const R = 19, L = 2 * Math.PI * R;
+  // when points are spent, the ring gives a small pop and the cost floats away
+  const prev = useRef(c.points); const [spent, setSpent] = useState<{ n: number; key: number } | null>(null);
+  useEffect(() => {
+    const d = prev.current - c.points; prev.current = c.points;
+    if (d >= 1) setSpent({ n: Math.round(d), key: Date.now() });
+  }, [c.points]);
   return (
     <div className="kitwrap" style={{ left: shift }}>
       <div className="kitstack">
@@ -41,12 +47,13 @@ export function FieldKit({ game, ui, shift }: { game: Game; ui: UiState; shift: 
             </div>
           )}
         <div className="card" id="kit" role="region" aria-label="Field kit: change the environment">
-          <div className="pts" title={`Intervention points refill by ${c.regenPerDay} a day, up to ${c.pointsMax}`}>
+          <div className={'pts' + (spent ? ' spent' : '')} key={spent?.key ?? 0} title={`Intervention points refill by ${c.regenPerDay} a day, up to ${c.pointsMax}`}>
             <svg viewBox="0 0 48 48" aria-hidden="true">
               <circle cx="24" cy="24" r={R} className="track" />
               <circle cx="24" cy="24" r={R} className="fill" strokeDasharray={`${L * frac} ${L}`} transform="rotate(-90 24 24)" />
             </svg>
             <div className="num" aria-label={`${Math.floor(c.points)} of ${c.pointsMax} points`}><b>{Math.floor(c.points)}</b><span>points</span></div>
+            {spent && <span className="pts-cost" aria-hidden="true">−{spent.n}</span>}
           </div>
           <div className="tools" role="toolbar" aria-label="Interventions">
             {c.interventions.map(v => (
