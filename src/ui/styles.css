@@ -456,3 +456,4 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
   .j-note { right: 8px; left: auto; bottom: 96px; width: min(300px, calc(100vw - 16px)); }
 }
 @media (prefers-reduced-motion: reduce) { .j-note { animation: none; } }
+.r-tabs button { flex: none; }
