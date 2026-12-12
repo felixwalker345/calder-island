@@ -10,6 +10,7 @@ export const Icon = {
   zoomOut: () => <I><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21M7.5 10.5h6" /></I>,
   zoomIn: () => <I><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21M7.5 10.5h6M10.5 7.5v6" /></I>,
   follow: () => <I><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></I>,
+  home: () => <I><path d="M3.5 11L12 4l8.5 7" /><path d="M6 9.5V20h4.5v-5.5h3V20H18V9.5" /></I>,
   close: () => <I d="M6 6l12 12M18 6L6 18" />,
   sliders: () => <I><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="9" cy="17" r="2.2" /></I>,
   // interventions
