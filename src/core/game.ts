@@ -10,6 +10,7 @@ import type { Organism, Season, SimEvent } from '../simulation/types';
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SECONDS_PER_DAY, TICKS_PER_DAY } from '../simulation/types';
 import { Renderer, drawPortrait } from '../rendering/renderer';
 import { getIsland } from '../world/island';
+import { ResearchLog } from '../research/log';
 
 export type Speed = 0 | 1 | 6;
 export const SPEEDS: Speed[] = [0, 1, 6];
@@ -46,6 +47,8 @@ export class Game {
   readonly renderer: Renderer;
   private targeting: InterventionKind | null = null;
   private hoverHabitat: LandHabitat | null = null;
+  /** Day-by-day record behind the research notebook. Replaced on restart. */
+  research = new ResearchLog();
   speed: Speed = 1;
   portrait: HTMLCanvasElement | null = null;
   private acc = 0;
@@ -64,6 +67,7 @@ export class Game {
     [this.sim, this.env] = Game.makeSim(seed);
     this.renderer = new Renderer(canvas);
     this.ui = this.buildUi();
+    this.research.observe(this.sim);
   }
 
   // ------------------------------------------------------------ store for React
@@ -147,6 +151,7 @@ export class Game {
   organism(id: number | null): Organism | undefined { return this.sim.get(id); }
   restart(seed = (Math.random() * 1e9) | 0) {
     [this.sim, this.env] = Game.makeSim(seed); this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null; this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false;
+    this.research = new ResearchLog(); this.research.observe(this.sim);
     this.select(null); this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500; this.publish();
   }
   setPanels(left: number, bottom: number) { this.renderer.resize(left, bottom); }
@@ -184,6 +189,7 @@ export class Game {
         this.sim.step(); this.acc -= TICK_SECONDS; steps++;
       }
       if (steps >= 60) this.acc = 0;
+      if (steps > 0) this.research.observe(this.sim);
       const a = Math.min(1, this.acc / TICK_SECONDS);
       const pos = (o: Organism) => { const p = this.prev.get(o.id); return p ? { x: p.x + (o.pos.x - p.x) * a, y: p.y + (o.pos.y - p.y) * a } : o.pos; };
       this.renderer.syncRigs(this.sim.organisms, pos, dt, this.speed > 0 ? dt : 0);

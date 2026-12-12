@@ -1,0 +1,181 @@
+/**
+ * Research log: the record behind the research screen.
+ *
+ * Samples the living population once per game-day (allele, genotype and trait
+ * frequencies, diversity) and keeps a timeline of notable moments (events,
+ * mutations, new generations, alleles lost). It also keeps one row per
+ * generation: the allele frequencies among every skink that hatched into it.
+ *
+ * Pure data, no DOM, so it can be tested headlessly and saved later.
+ */
+import { LOCI, LOCUS_INFO, populationStats, type Genotype, type Locus, type LocusGenotypeClass } from '../genetics';
+import type { EnvEventKind, Organism, SimEvent } from '../simulation/types';
+
+export type LocusRecord<T> = Record<Locus, T>;
+export type GenotypeShares = Record<LocusGenotypeClass, number>;
+
+export interface DaySample {
+  day: number;
+  population: number;
+  births: number;
+  deaths: number;
+  eggs: number;
+  /** Highest generation alive (founders are 0). */
+  generation: number;
+  /** Dominant-allele frequency p per locus; null when nobody is alive. */
+  p: LocusRecord<number | null>;
+  /** Genotype class shares per locus. */
+  genotypes: LocusRecord<GenotypeShares>;
+  /** Share of skinks showing the dominant form of each trait (green, large, long). */
+  dominantTrait: LocusRecord<number | null>;
+  /** Mean expected heterozygosity (2pq averaged over loci), 0 to 0.5. */
+  he: number;
+  /** Mean observed heterozygosity, 0 to 1. */
+  ho: number;
+  /** Distinct multi-locus genotypes present, out of 27. */
+  distinct: number;
+}
+
+export interface GenerationRow {
+  generation: number;
+  /** Game-day the first member hatched (founders: 0). */
+  firstDay: number;
+  /** Skinks counted into this generation so far. */
+  count: number;
+  /** Dominant-allele frequency per locus among them. */
+  p: LocusRecord<number>;
+}
+
+export type MomentKind = 'event' | 'mutation' | 'generation' | 'lost' | 'extinction';
+export interface Moment {
+  day: number;
+  kind: MomentKind;
+  title: string;
+  detail: string;
+  /** Environment event kind, for icons and colour. */
+  env?: EnvEventKind;
+}
+
+const ENV_TITLE: Record<EnvEventKind, string> = {
+  drought: 'Drought', heavyRain: 'Heavy rain', coldSnap: 'Cold snap', heatwave: 'Heatwave',
+  wildfire: 'Wildfire', foodBoom: 'Insect boom', foodCrash: 'Food crash',
+};
+
+/** What the log needs from the simulation. */
+export interface ObservedSim {
+  readonly organisms: readonly Organism[];
+  readonly stats: readonly { day: number; births: number; deaths: number }[];
+  readonly events: readonly SimEvent[];
+  readonly eventCount: number;
+}
+
+const zeroP = (): LocusRecord<number> => ({ G: 0, L: 0, T: 0 });
+
+export class ResearchLog {
+  readonly days: DaySample[] = [];
+  readonly generations: GenerationRow[] = [];
+  readonly moments: Moment[] = [];
+  /** Bumped on every change so React can re-render cheaply. */
+  version = 0;
+
+  private statsSeen = 0;
+  private eventsSeen = 0;
+  private counted = new Set<number>();
+  private genDom: { dom: LocusRecord<number>; n: number }[] = [];
+  private lostAnnounced = new Set<string>();
+  private maxGen = 0;
+  private listeners = new Set<() => void>();
+
+  subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
+  getVersion = () => this.version;
+
+  /** Call after simulation steps. Cheap when nothing new has happened. */
+  observe(sim: ObservedSim): void {
+    let changed = false;
+    if (sim.eventCount > this.eventsSeen) {
+      const fresh = Math.min(sim.eventCount - this.eventsSeen, sim.events.length);
+      for (const e of sim.events.slice(sim.events.length - fresh)) this.readEvent(e, sim);
+      this.eventsSeen = sim.eventCount;
+      changed = true;
+    }
+    if (this.statsSeen === 0 && this.days.length === 0) { this.sample(sim, 0, 0, 0); changed = true; }
+    while (this.statsSeen < sim.stats.length) {
+      const d = sim.stats[this.statsSeen++];
+      this.sample(sim, d.day, d.births, d.deaths);
+      changed = true;
+    }
+    if (changed) { this.version++; for (const l of this.listeners) l(); }
+  }
+
+  get latest(): DaySample | undefined { return this.days[this.days.length - 1]; }
+
+  private readEvent(e: SimEvent, sim: ObservedSim) {
+    if (e.kind === 'env') {
+      const k = e.event.kind;
+      const days = Math.max(1, Math.round(e.event.endDay - e.event.startDay));
+      this.moments.push({ day: e.day, kind: 'event', env: k, title: ENV_TITLE[k] ?? k, detail: `Lasted about ${days} day${days === 1 ? '' : 's'}.` });
+    } else if (e.kind === 'mutation') {
+      const parent = sim.organisms.find(o => o.id === e.id);
+      this.moments.push({
+        day: e.day, kind: 'mutation', title: `Mutation: ${e.from} to ${e.to}`,
+        detail: `An egg${parent?.motherId != null ? ` of skink No. ${parent.motherId}` : ''} carries a new ${e.to} allele (${LOCUS_INFO[e.locus as Locus]?.gene.toLowerCase() ?? e.locus} gene).`,
+      });
+    } else if (e.kind === 'extinction') {
+      this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Wren Island died.' });
+    }
+  }
+
+  private sample(sim: ObservedSim, day: number, births: number, deaths: number) {
+    const living: Genotype[] = [];
+    let eggs = 0, gen = 0;
+    for (const o of sim.organisms) {
+      if (!o.alive) continue;
+      if (o.stage === 'egg') { eggs++; continue; }
+      living.push(o.genotype);
+      if (o.generation > gen) gen = o.generation;
+      if (!this.counted.has(o.id)) { this.counted.add(o.id); this.countIntoGeneration(o, day); }
+    }
+    const s = populationStats(living);
+    const n = living.length;
+    const p = {} as LocusRecord<number | null>, genotypes = {} as LocusRecord<GenotypeShares>, dominantTrait = {} as LocusRecord<number | null>;
+    for (const l of LOCI) {
+      const ls = s.loci[l];
+      p[l] = n ? ls.p : null;
+      genotypes[l] = { ...ls.genotypeFrequencies };
+      dominantTrait[l] = n ? ls.genotypeFrequencies.homozygousDominant + ls.genotypeFrequencies.heterozygous : null;
+    }
+    this.days.push({
+      day, population: n, births, deaths, eggs, generation: gen, p, genotypes, dominantTrait,
+      he: s.meanExpectedHeterozygosity, ho: s.meanObservedHeterozygosity, distinct: s.distinctGenotypes,
+    });
+
+    if (gen > this.maxGen) {
+      for (let g = this.maxGen + 1; g <= gen; g++) this.moments.push({ day, kind: 'generation', title: `Generation ${g}`, detail: `The first skink of generation ${g} has hatched.` });
+      this.maxGen = gen;
+    }
+    if (n > 0) for (const l of LOCI) {
+      const pl = s.loci[l].p, info = LOCUS_INFO[l];
+      const lost = pl === 0 ? l : pl === 1 ? l.toLowerCase() : null;
+      if (lost && !this.lostAnnounced.has(lost)) {
+        this.lostAnnounced.add(lost);
+        const trait = pl === 0 ? info.dominant : info.recessive;
+        this.moments.push({ day, kind: 'lost', title: `Allele ${lost} lost`, detail: `No living skink carries ${lost} any more, so ${trait} skinks cannot hatch unless it reappears by mutation. The other allele is fixed.` });
+      } else if (!lost) { this.lostAnnounced.delete(l); this.lostAnnounced.delete(l.toLowerCase()); }
+    }
+  }
+
+  private countIntoGeneration(o: Organism, day: number) {
+    const g = o.generation;
+    while (this.genDom.length <= g) { this.genDom.push({ dom: zeroP(), n: 0 }); }
+    const acc = this.genDom[g];
+    for (const l of LOCI) for (const a of o.genotype[l]) if (a === l) acc.dom[l]++;
+    acc.n++;
+    let row = this.generations[g];
+    if (!row) {
+      for (let i = this.generations.length; i <= g; i++) this.generations[i] = { generation: i, firstDay: i === g ? (g === 0 ? 0 : day) : day, count: 0, p: zeroP() };
+      row = this.generations[g];
+    }
+    row.count = acc.n;
+    for (const l of LOCI) row.p[l] = acc.dom[l] / (2 * acc.n);
+  }
+}
