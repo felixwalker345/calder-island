@@ -21,6 +21,28 @@ export interface SimulationOptions {
   env?: EnvironmentModel;
   /** Selection model. Neutral (no selection) in Phase 2; environment-driven later. */
   fitness?: FitnessModel<HabitatConditions>;
+  /** Resume from Simulation.toJSON() instead of seeding founders. */
+  saved?: SavedSimulation;
+}
+
+/** Everything the simulation needs to carry on exactly where it stopped. JSON-safe. */
+export interface SavedSimulation {
+  config: SimConfig;
+  rngState: number;
+  tick: number;
+  nextId: number;
+  extinct: boolean;
+  eventCount: number;
+  birthsToday: number;
+  deathsToday: number;
+  rainingNow: boolean;
+  commands: SimCommand[];
+  /** Living organisms, in update order. */
+  organisms: Organism[];
+  /** Dead organisms still referenced by the living (parents, mates, fathers of unlaid eggs). */
+  kin: Organism[];
+  stats: DailyStats[];
+  events: SimEvent[];
 }
 
 export class Simulation {
@@ -45,12 +67,48 @@ export class Simulation {
   private deathsToday = 0;
 
   constructor(config: Partial<SimConfig> = {}, opts: SimulationOptions = {}) {
-    this.config = { ...DEFAULT_CONFIG, ...config };
+    this.config = { ...DEFAULT_CONFIG, ...(opts.saved?.config ?? {}), ...config };
     this.rng = new SimRng(this.config.seed);
     this.env = opts.env ?? new StubEnvironment();
     this.fitness = (opts.fitness ?? neutralFitness) as FitnessModel<HabitatConditions>;
+    if (opts.saved) { this.load(opts.saved); return; }
     this.seedFounders();
     this.recordDay();
+  }
+
+  // ------------------------------------------------------------ saving
+
+  /**
+   * Snapshot for saves. Keeps the living plus the dead they still point at
+   * (parents for the inspector, mates and fathers the behaviour code looks up);
+   * the rest of the dead are dropped to keep saves small. They never affect the future.
+   */
+  toJSON(): SavedSimulation {
+    const kin = new Map<number, Organism>();
+    const keep = (id: number | null | undefined) => {
+      const o = this.get(id);
+      if (o && !o.alive && !kin.has(o.id)) kin.set(o.id, o);
+    };
+    for (const o of this.organisms) { keep(o.motherId); keep(o.fatherId); keep(o.gravidBy); keep(o.targetId); }
+    const copy = <T>(v: T): T => structuredClone(v);
+    return {
+      config: copy(this.config), rngState: this.rng.getState(), tick: this.tick, nextId: this.nextId,
+      extinct: this.extinct, eventCount: this.eventCount, birthsToday: this.birthsToday, deathsToday: this.deathsToday,
+      rainingNow: this.rainingNow, commands: copy(this.commands),
+      organisms: copy(this.organisms), kin: copy([...kin.values()]), stats: copy(this.stats), events: copy(this.events),
+    };
+  }
+
+  private load(s: SavedSimulation): void {
+    this.rng.setState(s.rngState);
+    this.tick = s.tick; this.nextId = s.nextId; this.extinct = s.extinct; this.eventCount = s.eventCount;
+    this.birthsToday = s.birthsToday; this.deathsToday = s.deathsToday; this.rainingNow = s.rainingNow;
+    this.commands = structuredClone(s.commands);
+    this.organisms = structuredClone(s.organisms);
+    for (const o of structuredClone(s.kin)) this.registry.set(o.id, o);
+    for (const o of this.organisms) this.registry.set(o.id, o);
+    this.stats.push(...structuredClone(s.stats));
+    this.events.push(...structuredClone(s.events));
   }
 
   get day(): number { return this.tick / TICKS_PER_DAY; }

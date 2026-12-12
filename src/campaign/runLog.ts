@@ -13,6 +13,16 @@ import type { DeathCause, EnvEventKind } from '../simulation/types';
 export interface ClimateDay { day: number; temperature: number; rainfallMm: number; deaths: Partial<Record<DeathCause, number>> }
 export interface LoggedEvent { kind: EnvEventKind; startDay: number; endDay: number; severity: number }
 
+/** JSON-safe RunLog state for saves. */
+export interface SavedRunLog {
+  days: ClimateDay[];
+  deathsByCause: Partial<Record<DeathCause, number>>;
+  scripted: { day: number; title: string; text: string }[];
+  seen: number;
+  lastDay: number;
+  today: Partial<Record<DeathCause, number>>;
+}
+
 export class RunLog {
   readonly days: ClimateDay[] = [];
   readonly deathsByCause: Partial<Record<DeathCause, number>> = {};
@@ -34,6 +44,20 @@ export class RunLog {
       }
     }
     if (Math.floor(s.day) !== this.lastDay) this.close();
+  }
+
+  toJSON(): SavedRunLog {
+    return structuredClone({ days: this.days, deathsByCause: this.deathsByCause, scripted: this.scripted, seen: this.seen, lastDay: this.lastDay, today: this.today });
+  }
+
+  /** Replace this log's contents with a saved one (the log must belong to the restored sim and env). */
+  load(s: SavedRunLog): void {
+    const c = structuredClone(s);
+    this.days.splice(0, this.days.length, ...c.days);
+    for (const k of Object.keys(this.deathsByCause)) delete this.deathsByCause[k as DeathCause];
+    Object.assign(this.deathsByCause, c.deathsByCause);
+    this.scripted.splice(0, this.scripted.length, ...c.scripted);
+    this.seen = c.seen; this.lastDay = c.lastDay; this.today = c.today;
   }
 
   /** Record a scripted campaign moment so the summary can mention it. */

@@ -15,6 +15,9 @@ import {
   buildSummary, createRun, isUnlocked, loadProgress, recordResult, scenarioById, SCENARIOS,
   type CampaignProgress, type CampaignRun, type CampaignView, type EndSummary, type RunLog, type ScenarioId,
 } from '../campaign';
+import {
+  browserStore, captureRun, migrate, readSave, restoreRun, writeSave, type RunState, type SavedView, type SaveStore, type SaveSummary,
+} from '../save';
 
 export type Speed = 0 | 1 | 6;
 export const SPEEDS: Speed[] = [0, 1, 6];
@@ -39,11 +42,15 @@ export interface UiState {
   screen: Screen;
   campaign: CampaignView | null;
   progress: CampaignProgress;
+  /** The saved island Continue would open, if there is one. */
+  saved: SaveSummary | null;
 }
 
 export type Screen = 'title' | 'game';
 
 const TICK_SECONDS = SECONDS_PER_DAY / TICKS_PER_DAY;
+/** Real seconds between autosaves while a run is open. Saves also happen on leaving, hiding the tab and scenario results. */
+const AUTOSAVE_SECONDS = 20;
 
 export class Game {
   sim: Simulation;
@@ -74,10 +81,15 @@ export class Game {
   private listeners = new Set<() => void>();
   private ui: UiState;
   private firstHatchShown = false;
+  private readonly store: SaveStore | null = browserStore();
+  private saved: SaveSummary | null = null;
+  private lastSave = 0;
+  private saveWarned = false;
 
   constructor(canvas: HTMLCanvasElement, seed = 20261212) {
     this.renderer = new Renderer(canvas);
     [this.sim, this.env] = this.makeRun(seed, null);
+    this.refreshSaved();
     this.ui = this.buildUi();
   }
 
@@ -99,7 +111,7 @@ export class Game {
       speed: this.speed, raining: s.env.snapshot().raining, follow: this.renderer.follow,
       selectedId: this.renderer.selectedId, extinct: s.extinct, toasts: this.toasts,
       mode: this.mode, controls: buildControls(this.env), targeting: this.targeting, hoverHabitat: this.hoverHabitat,
-      screen: this.screen, campaign: this.campaign?.view() ?? null, progress: this.progress,
+      screen: this.screen, campaign: this.campaign?.view() ?? null, progress: this.progress, saved: this.saved,
     };
   }
 
@@ -110,25 +122,84 @@ export class Game {
   /** Fresh simulation, environment and logs; the island view resets. */
   private makeRun(seed: number, scenarioId: ScenarioId | null): [Simulation, IslandEnvironment] {
     const r = createRun(seed, scenarioId ? scenarioById(scenarioId)! : null);
-    this.sim = r.sim; this.env = r.env; this.log = r.log; this.campaign = r.campaign;
+    const research = new ResearchLog(); research.observe(r.sim);
+    this.adopt({ ...r, research });
+    return [r.sim, r.env];
+  }
+
+  /** Makes a run (new or restored) the current one and resets the view around it. */
+  private adopt(r: RunState) {
+    this.sim = r.sim; this.env = r.env; this.log = r.log; this.campaign = r.campaign; this.research = r.research;
     this.campaignStatus = r.campaign?.status ?? '';
     this.summaryCache = null;
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
-    this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = 0; this.firstHatchShown = false; this.acc = 0;
-    this.research = new ResearchLog(); this.research.observe(this.sim);
+    this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;
     this.renderer.selectedId = null; this.renderer.follow = false;
     this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500;
-    return [r.sim, r.env];
+    this.lastSave = performance.now() / 1000;
+  }
+
+  // ------------------------------------------------------------ saving
+  /** Re-reads the save slot for the title screen's Continue button. */
+  private refreshSaved() {
+    const r = readSave(this.store, migrate);
+    this.saved = r.ok ? r.summary : null;
+  }
+
+  /** Saves the open run to the browser. Never throws; tells the player once if it cannot. */
+  save(): boolean {
+    if (this.screen !== 'game') return false;
+    this.lastSave = performance.now() / 1000;
+    const cam = this.renderer.cam;
+    const view: SavedView = {
+      speed: this.speed, camera: { x: cam.tx, y: cam.ty, z: cam.tz / this.renderer.fitZ },
+      selectedId: this.renderer.selectedId, follow: this.renderer.follow, firstHatchShown: this.firstHatchShown,
+    };
+    let w;
+    try { w = writeSave(captureRun(this, this.mode, view, new Date().toISOString()), this.store); }
+    catch (e) { w = { ok: false as const, reason: 'error' as const, message: (e as Error).message }; }
+    if (w.ok) { this.saveWarned = false; return true; }
+    if (!this.saveWarned) {
+      this.saveWarned = true;
+      this.toast(w.reason === 'quota'
+        ? "Your browser's storage is full, so the game can't save this island right now. Your last save is still there."
+        : w.reason === 'unavailable'
+          ? "This browser isn't letting the game save, so this island will be lost when you close the tab."
+          : "The game couldn't save this island. Your last save is still there.", 'warn');
+    }
+    return false;
+  }
+
+  /** Carries on from the saved island. Returns false (and says why) if the save cannot be used. */
+  continueSaved(): boolean {
+    const r = readSave(this.store, migrate);
+    if (!r.ok) { this.refreshSaved(); this.toast('The saved island could not be opened.', 'warn'); return false; }
+    let restored;
+    try { restored = restoreRun(r.file); }
+    catch { this.saved = null; this.toast('The saved island could not be opened.', 'warn'); this.publish(); return false; }
+    const { run, file } = restored;
+    this.adopt(run);
+    this.mode = file.mode; this.screen = 'game';
+    const v = file.view, cam = this.renderer.cam;
+    cam.tx = cam.x = v.camera.x; cam.ty = cam.y = v.camera.y;
+    this.renderer.zoomTo(v.camera.z * this.renderer.fitZ); cam.z = cam.tz;
+    this.firstHatchShown = v.firstHatchShown;
+    if (v.selectedId != null && this.sim.get(v.selectedId)?.alive) { this.renderer.selectedId = v.selectedId; this.renderer.follow = v.follow; }
+    // come back paused, so nothing happens before the player has had a look
+    this.speed = 0;
+    if (this.sim.extinct || this.campaign?.status === 'briefing') this.publish();
+    else this.toast('Welcome back to Wren Island. Press play when you are ready.', 'info');
+    return true;
   }
 
   /** Free play: every tool, no objectives. */
   startSandbox(seed = randomSeed()) {
-    this.mode = 'sandbox'; this.screen = 'game'; this.makeRun(seed, null); this.speed = 1; this.publish();
+    this.mode = 'sandbox'; this.screen = 'game'; this.makeRun(seed, null); this.speed = 1; this.save(); this.publish();
   }
   /** Opens a scenario on its briefing; the clock starts with beginScenario(). */
   startScenario(id: ScenarioId, seed = randomSeed()) {
     if (!isUnlocked(this.progress, id)) return;
-    this.mode = 'campaign'; this.screen = 'game'; this.makeRun(seed, id); this.speed = 0; this.publish();
+    this.mode = 'campaign'; this.screen = 'game'; this.makeRun(seed, id); this.speed = 0; this.save(); this.publish();
   }
   beginScenario() { if (!this.campaign) return; this.campaign.begin(); this.campaignStatus = this.campaign.status; this.speed = 1; this.readCampaign(); this.publish(); }
   nextScenario(): ScenarioId | null {
@@ -137,10 +208,13 @@ export class Game {
   }
   answerQuiz(i: number) {
     const c = this.campaign; if (!c) return;
-    c.answerQuiz(i); this.progress = recordResult(c.def.id, c.starCount()); this.publish();
+    c.answerQuiz(i); this.progress = recordResult(c.def.id, c.starCount()); this.save(); this.publish();
   }
   /** Back to the title screen; a calm sandbox island plays behind it. */
-  toTitle() { this.mode = 'sandbox'; this.screen = 'title'; this.makeRun(randomSeed(), null); this.speed = 1; this.progress = loadProgress(); this.publish(); }
+  toTitle() {
+    this.save();
+    this.mode = 'sandbox'; this.screen = 'title'; this.makeRun(randomSeed(), null); this.speed = 1; this.progress = loadProgress(); this.refreshSaved(); this.publish();
+  }
   /** Tell the campaign the research notes were opened (a scenario objective). */
   researchOpened() { if (this.campaign) { this.campaign.researchOpened(); this.publish(); } }
   /** The extinction summary for this run, built once the skinks are gone. */
@@ -156,6 +230,7 @@ export class Game {
       this.campaignStatus = c.status;
       if (c.status === 'won') { this.progress = recordResult(c.def.id, c.starCount()); this.speed = 0; }
       if (c.status === 'failed') this.speed = 0;
+      this.save();
       this.publish();
     }
   }
@@ -263,11 +338,21 @@ export class Game {
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
       this.readEvents(); this.readEnvNotices(); this.readCampaign();
       if (now - this.lastUi > 0.25) { this.lastUi = now; this.publish(); }
+      if (this.screen === 'game' && now - this.lastSave > AUTOSAVE_SECONDS) this.save();
       this.raf = requestAnimationFrame(frame);
     };
     this.raf = requestAnimationFrame(frame);
+    document.addEventListener('visibilitychange', this.saveOnHide);
+    window.addEventListener('pagehide', this.saveNow);
   }
-  stop() { cancelAnimationFrame(this.raf); }
+  stop() {
+    cancelAnimationFrame(this.raf);
+    document.removeEventListener('visibilitychange', this.saveOnHide);
+    window.removeEventListener('pagehide', this.saveNow);
+  }
+  /** Closing or switching away from the tab saves at once. */
+  private saveOnHide = () => { if (document.visibilityState === 'hidden') this.save(); };
+  private saveNow = () => { this.save(); };
 
   /** The main habitat under a screen point (the beach fringe and sea are not targets). */
   habitatUnder(sx: number, sy: number): LandHabitat | null {

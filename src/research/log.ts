@@ -71,6 +71,20 @@ export interface ObservedSim {
   readonly eventCount: number;
 }
 
+/** JSON-safe ResearchLog state for saves. */
+export interface SavedResearchLog {
+  days: DaySample[];
+  generations: GenerationRow[];
+  moments: Moment[];
+  statsSeen: number;
+  eventsSeen: number;
+  /** Ids already counted into a generation row, run-length encoded as [start, length] pairs (ids are mostly consecutive). */
+  counted: [number, number][];
+  genDom: { dom: LocusRecord<number>; n: number }[];
+  lostAnnounced: string[];
+  maxGen: number;
+}
+
 const zeroP = (): LocusRecord<number> => ({ G: 0, L: 0, T: 0 });
 
 export class ResearchLog {
@@ -109,6 +123,24 @@ export class ResearchLog {
       changed = true;
     }
     if (changed) { this.version++; for (const l of this.listeners) l(); }
+  }
+
+  toJSON(): SavedResearchLog {
+    return structuredClone({
+      days: this.days, generations: this.generations, moments: this.moments,
+      statsSeen: this.statsSeen, eventsSeen: this.eventsSeen, counted: runs(this.counted),
+      genDom: this.genDom, lostAnnounced: [...this.lostAnnounced], maxGen: this.maxGen,
+    });
+  }
+
+  /** A log carrying on from a save. Listeners are not carried over. */
+  static fromJSON(s: SavedResearchLog): ResearchLog {
+    const c = structuredClone(s), log = new ResearchLog();
+    log.days.push(...c.days); log.generations.push(...c.generations); log.moments.push(...c.moments);
+    log.statsSeen = c.statsSeen; log.eventsSeen = c.eventsSeen;
+    for (const [a, n] of c.counted) for (let i = 0; i < n; i++) log.counted.add(a + i);
+    log.genDom = c.genDom; log.lostAnnounced = new Set(c.lostAnnounced); log.maxGen = c.maxGen;
+    return log;
   }
 
   get latest(): DaySample | undefined { return this.days[this.days.length - 1]; }
@@ -184,4 +216,14 @@ export class ResearchLog {
     row.count = acc.n;
     for (const l of LOCI) row.p[l] = acc.dom[l] / (2 * acc.n);
   }
+}
+
+/** Sorted ids as [start, length] runs. */
+function runs(ids: Set<number>): [number, number][] {
+  const out: [number, number][] = [];
+  for (const id of [...ids].sort((a, b) => a - b)) {
+    const last = out[out.length - 1];
+    if (last && last[0] + last[1] === id) last[1]++; else out.push([id, 1]);
+  }
+  return out;
 }

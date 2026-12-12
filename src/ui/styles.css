@@ -284,6 +284,9 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
 .mode:first-child .mode-art circle { fill: #CFE3D8; }
 .mt { font: 650 22px/1.1 Fraunces, Georgia, serif; }
 .md { font-size: 14px; color: var(--ink2); }
+.mode.continue { width: 100%; margin-bottom: 14px; border-left: 5px solid var(--teal); flex-direction: column; }
+.mode.continue .mt { color: var(--teal); }
+.ts-note { font-size: 13px; color: rgba(251, 246, 234, .85); margin: 12px 2px 0; text-shadow: 0 1px 8px rgba(8, 30, 42, .6); }
 .mstar { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: #7A5B14; margin-top: 4px; }
 .ts-journal { background: rgba(251, 246, 234, .97); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px 10px; box-shadow: 0 14px 40px rgba(8, 30, 42, .4); width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 12vh); overflow: auto; }
 .tj-head { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 6px; }
