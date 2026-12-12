@@ -267,10 +267,14 @@ export class Simulation {
     const busy = o.state === 'court' || o.state === 'nest';
     o.stateTimer -= DT;
 
+    // A hungry skink keeps foraging in the rain instead of starving under a tree;
+    // once feeding it eats its fill before going back to shelter.
+    const hungry = o.energy < 0.12 || ((o.state === 'eat' || o.state === 'seekFood') && o.energy < 0.4);
+
     // interrupts, highest priority first
     if (o.gravidBy != null && o.state !== 'nest' && o.lastBreedDay != null && this.day - o.lastBreedDay >= LIFE.gestationDays && o.habitat !== 'beach') {
       this.setState(o, 'nest', 0.5);
-    } else if (!busy && this.isRaining() && cond.shelter < 0.6 && o.state !== 'seekShelter' && !(o.state === 'rest' && o.target === null && o.stateTimer > 0 && cond.shelter >= 0.5)) {
+    } else if (!busy && !hungry && this.isRaining() && cond.shelter < 0.6 && o.state !== 'seekShelter' && !(o.state === 'rest' && o.target === null && o.stateTimer > 0 && cond.shelter >= 0.5)) {
       const t = this.nearestTree(o.pos, 320);
       if (t) { this.setState(o, 'seekShelter', 3); o.target = t; }
     } else if (!busy && o.energy < 0.45 && o.state !== 'seekFood' && o.state !== 'eat') {

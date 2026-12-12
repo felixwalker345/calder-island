@@ -2,7 +2,7 @@
  * Campaign data types. Scenarios are plain data plus small pure functions over a
  * read-only context, so they can be run headlessly in tests.
  */
-import type { IslandEnvironment } from '../environment';
+import type { EnvironmentOptions, IslandEnvironment } from '../environment';
 import type { Simulation } from '../simulation/simulation';
 import type { Organism, SimConfig } from '../simulation/types';
 import type { RunLog } from './runLog';
@@ -91,7 +91,11 @@ export interface ScenarioDef {
   intro: string[];
   /** Concepts this scenario is about, for the scenario card. */
   concepts: string[];
-  setup: Partial<Pick<SimConfig, 'founders' | 'founderFreqs' | 'seed'>> & { points?: number };
+  setup: Partial<Pick<SimConfig, 'founders' | 'founderFreqs' | 'seed'>> & {
+    points?: number;
+    /** Island settings for this scenario only (a gentler first island, for example). Saved with the run. */
+    env?: Pick<EnvironmentOptions, 'foodScale' | 'randomEvents'>;
+  };
   durationDays: number;
   objectives: ObjectiveDef[];
   script: ScriptStep[];

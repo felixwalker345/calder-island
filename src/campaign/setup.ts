@@ -8,8 +8,8 @@ import type { ScenarioDef } from './types';
 export interface RunParts { sim: Simulation; env: IslandEnvironment; log: RunLog; campaign: CampaignRun | null }
 
 export function createRun(seed: number, scenario: ScenarioDef | null = null): RunParts {
-  const env = createEnvironment(scenario?.setup.points != null ? { interventionPoints: scenario.setup.points } : {});
-  const { points: _p, ...simSetup } = scenario?.setup ?? {};
+  const { points, env: envSetup, ...simSetup } = scenario?.setup ?? {};
+  const env = createEnvironment({ ...envSetup, ...(points != null ? { interventionPoints: points } : {}) });
   const sim = new Simulation({ seed, ...simSetup }, { env, fitness: environmentFitness });
   const log = new RunLog(sim, env);
   const campaign = scenario ? new CampaignRun(scenario, sim, env, log) : null;
