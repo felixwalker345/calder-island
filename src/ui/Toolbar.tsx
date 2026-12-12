@@ -1,0 +1,22 @@
+import type { ReactNode } from 'react';
+import type { Game, UiState } from '../core/game';
+import { Icon } from './icons';
+
+function B(p: { label: string; on?: boolean; click: () => void; children: ReactNode }) {
+  return <button className="ic" aria-label={p.label} title={p.label} aria-pressed={p.on} onClick={p.click}>{p.children}</button>;
+}
+
+export function Toolbar({ game, ui }: { game: Game; ui: UiState }) {
+  return (
+    <div className="card" id="controls" role="toolbar" aria-label="Simulation controls">
+      <B label="Pause" on={ui.speed === 0} click={() => game.setSpeed(0)}><Icon.pause /></B>
+      <B label="Normal speed" on={ui.speed === 1} click={() => game.setSpeed(1)}><Icon.play /></B>
+      <B label="Fast forward" on={ui.speed === 6} click={() => game.setSpeed(6)}><Icon.fast /></B>
+      <span className="sep" />
+      <span className="sep" />
+      <B label="Zoom out" click={() => game.zoom(1 / 1.4)}><Icon.zoomOut /></B>
+      <B label="Zoom in" click={() => game.zoom(1.4)}><Icon.zoomIn /></B>
+      <B label="Follow selected skink" on={ui.follow} click={() => game.toggleFollow()}><Icon.follow /></B>
+    </div>
+  );
+}

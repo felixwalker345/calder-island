@@ -1,0 +1,19 @@
+/**
+ * Environment layer: habitats, climate, seasons, events, interventions and
+ * the selection pressures they create. Headless and deterministic.
+ *
+ *   const env = createEnvironment();
+ *   env.step(1 / TICKS_PER_DAY, rng);           // once per tick
+ *   env.conditionsAt(x, y);                     // contract
+ *   env.modifiersAt(x, y, phenotype);           // per-cause hazards for one skink
+ *   env.applyIntervention({ kind: 'irrigate', habitat: 'grassland' });
+ */
+export { IslandEnvironment, createEnvironment, restoreEnvironment } from './environment';
+export type { SavedEnvironment, HabitatReport, EnvState } from './environment';
+export { environmentFitness, asFitnessContext, computeModifiers, camouflageFactor, tailFactor, allPhenotypes } from './selection';
+export type { FitnessContext } from './selection';
+export { seasonOf, baselineTemperature, baselineRainfall } from './climate';
+export {
+  HABITATS, INTERVENTIONS, EVENTS, POINTS, SELECTION, TRAIT_LIFE_HISTORY, CLIMATE, ECOLOGY,
+} from './config';
+export * from './types';
