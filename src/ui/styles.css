@@ -244,7 +244,8 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
 .r-what b { font: 650 14.5px Fraunces, Georgia, serif; } .r-what em { font-style: normal; font-size: 11px; color: var(--ink2); text-transform: uppercase; letter-spacing: .05em; margin-left: 4px; }
 .r-det { font-size: 13px; color: var(--ink2); }
 
-@media (min-width: 761px) { .research-open .toasts { left: calc((100% - 612px) / 2); width: min(420px, calc(100vw - 660px)); } }
+@media (min-width: 1100px) { .research-open .toasts { left: calc(230px + (100% - 826px) / 2); width: min(420px, calc(100% - 846px)); } }
+@media (min-width: 761px) and (max-width: 1099px) { .research-open .toasts { top: 104px; left: calc((100% - 596px) / 2); width: calc(100% - 640px); } }
 @media (max-width: 760px) {
   #title { left: 8px; top: 8px; padding: 8px 12px; } #title h1 { font-size: 20px; }
   #controls { left: 8px; right: auto; top: 70px; gap: 2px; padding: 5px; } .sep { display: none; } .ic { width: 38px; height: 38px; }
