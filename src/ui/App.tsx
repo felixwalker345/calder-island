@@ -20,6 +20,7 @@ export function App() {
       const g = new Game(canvas.current!);
       const detach = g.attachInput(canvas.current!);
       g.start(); setGame(g);
+      if (import.meta.env.DEV) (window as unknown as { game: Game }).game = g; // for poking at runs from the console
       cleanup = () => { detach(); g.stop(); };
     }, 30);
     let cleanup = () => clearTimeout(t);
@@ -41,7 +42,7 @@ export function App() {
   useEffect(() => { setResearch(false); setSandboxOpen(false); setLeaving(false); setReviewed(null); }, [run]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey || document.getElementById('titlescreen')) return;
       if (e.key === 'r' || e.key === 'R') { setResearch(v => !v); setSandboxOpen(false); }
       else if (e.key === 'Escape') setResearch(false);
     };
@@ -68,8 +69,9 @@ export function App() {
         <div className="card" id="title">
           <h1>Wren Island</h1>
           <p><b>{cap(ui.season)}, day {ui.dayOfSeason}</b> · year {ui.year}{ui.mode === 'sandbox' && <span className="modetag">Sandbox</span>}</p>
-          {ui.campaign && ui.campaign.status !== 'briefing' && <ObjectivesCard c={ui.campaign} compact={inspecting || (research && !wide)} />}
+          {wide && ui.campaign && ui.campaign.status !== 'briefing' && <ObjectivesCard c={ui.campaign} compact={inspecting} />}
         </div>
+        {!wide && ui.campaign && ui.campaign.status !== 'briefing' && !inspecting && !research && <div className="card" id="goals-m"><ObjectivesCard c={ui.campaign} compact collapsible /></div>}
         <Toolbar game={game} ui={ui} onLeave={() => setLeaving(true)} sandboxOpen={sandboxOpen} toggleSandbox={() => { setSandboxOpen(o => !o); setResearch(false); }} />
         {inspecting && !(research && !wide) && <Inspector game={game} ui={ui} />}
         {ui.mode === 'sandbox' && sandboxOpen && !research && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} />}

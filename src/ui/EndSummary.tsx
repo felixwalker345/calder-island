@@ -2,6 +2,7 @@
  * Shown when the last skink dies: the story of the population, what killed it,
  * what happened to its genetic diversity and which traits rose or fell.
  */
+import { useEffect, useRef } from 'react';
 import type { Game, UiState } from '../core/game';
 import type { EndSummary } from '../campaign';
 
@@ -32,9 +33,9 @@ function SummaryChart({ s }: { s: EndSummary }) {
         <text x={x(s.stats.peakDay)} y={Math.max(12, yp(s.stats.peak) - 5)} textAnchor="middle" className="es-peak">{s.stats.peak}</text>
       </svg>
       <figcaption>
-        <span><i className="k pop" />Skinks</span>
-        <span><i className="k div" />Genetic diversity</span>
-        <span><i className="k ev" />Environmental events</span>
+        <span><i className="es-k pop" />Skinks</span>
+        <span><i className="es-k div" />Genetic diversity</span>
+        <span><i className="es-k evt" />Environmental events</span>
       </figcaption>
     </figure>
   );
@@ -42,9 +43,12 @@ function SummaryChart({ s }: { s: EndSummary }) {
 
 export function EndSummaryCard({ game, ui, s, onNotes }: { game: Game; ui: UiState; s: EndSummary; onNotes: () => void }) {
   const campaign = ui.mode === 'campaign' && ui.campaign;
+  // focus the summary itself so screen readers start at the top and nothing scrolls to the buttons
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); }, []);
   return (
     <div className="scrim">
-      <article className="card modal endsum" role="dialog" aria-modal="true" aria-labelledby="es-h">
+      <article ref={ref} tabIndex={-1} className="card modal endsum" role="dialog" aria-modal="true" aria-labelledby="es-h">
         <p className="kicker">{campaign ? `${campaign.scenario.title}: the skinks have died out` : 'The skinks have died out'}</p>
         <h2 id="es-h">{s.headline}</h2>
         <SummaryChart s={s} />
@@ -87,7 +91,7 @@ export function EndSummaryCard({ game, ui, s, onNotes }: { game: Game; ui: UiSta
         <div className="row">
           <button className="secondary" onClick={onNotes}>Read the field notes</button>
           <button className="secondary" onClick={() => game.toTitle()}>Main menu</button>
-          <button className="primary" autoFocus onClick={() => game.restart()}>{campaign ? 'Try the scenario again' : 'Start a new island'}</button>
+          <button className="primary" onClick={() => game.restart()}>{campaign ? 'Try the scenario again' : 'Start a new island'}</button>
         </div>
       </article>
     </div>

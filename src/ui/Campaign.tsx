@@ -121,7 +121,9 @@ export function Briefing({ game, c }: { game: Game; c: CampaignView }) {
 
 // ------------------------------------------------------------------ objectives card
 
-export function ObjectivesCard({ c, compact }: { c: CampaignView; compact: boolean }) {
+export function ObjectivesCard({ c, compact, collapsible }: { c: CampaignView; compact: boolean; collapsible?: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (collapsible && !open) compact = true;
   const req = c.objectives.filter(o => o.kind === 'required'), bonus = c.objectives.filter(o => o.kind === 'bonus');
   const done = c.objectives.filter(o => o.done).length;
   const finished = c.status === 'won' || c.status === 'failed';
@@ -131,9 +133,10 @@ export function ObjectivesCard({ c, compact }: { c: CampaignView; compact: boole
         <span className="ob-t">{c.scenario.title}</span>
         <span className="ob-d">{finished ? (c.status === 'won' ? 'Complete' : 'Not completed') : `${c.daysLeft} days left`}</span>
       </div>
-      {compact ? <p className="ob-sum">{done} of {c.objectives.length} goals met</p> : <>
+      {compact ? <p className="ob-sum">{done} of {c.objectives.length} goals met{collapsible && <button className="link" aria-expanded={false} onClick={() => setOpen(true)}>Show</button>}</p> : <>
         <ul>{req.map(o => <Objective key={o.id} o={o} />)}</ul>
         {bonus.length > 0 && <ul className="bonus">{bonus.map(o => <Objective key={o.id} o={o} />)}</ul>}
+        {collapsible && <button className="link ob-hide" aria-expanded={true} onClick={() => setOpen(false)}>Hide goals</button>}
       </>}
     </section>
   );
