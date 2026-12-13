@@ -168,7 +168,7 @@ export class ResearchLog {
       this.moments.push(moment);
       this.pendingCrash = { moment, heBefore };
     } else if (e.kind === 'extinction') {
-      this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Wren Island died.' });
+      this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Calder Island died.' });
     }
   }
 

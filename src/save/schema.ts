@@ -86,5 +86,25 @@ export function migrate(raw: unknown): SaveFile {
   for (const k of ['sim', 'env', 'log', 'research', 'view'] as const) {
     if (!f[k] || typeof f[k] !== 'object') throw new SaveError('corrupt', `Save is missing ${k}`);
   }
+  renameIsland(f);
   return f as unknown as SaveFile;
+}
+
+/** The island's name before it was renamed (December 2026). */
+const OLD_ISLAND_NAME = 'Wren Island';
+const ISLAND_NAME = 'Calder Island';
+
+/**
+ * Saves written before the rename keep the old island name in their timeline
+ * text. Swap it on load. This changes text only, not the save's shape, so it
+ * needs no version bump and runs for every version.
+ */
+function renameIsland(f: Record<string, unknown>): void {
+  const moments = (f.research as { moments?: unknown }).moments;
+  if (!Array.isArray(moments)) return;
+  for (const m of moments as { title?: unknown; detail?: unknown }[]) {
+    if (!m || typeof m !== 'object') continue;
+    if (typeof m.title === 'string') m.title = m.title.replaceAll(OLD_ISLAND_NAME, ISLAND_NAME);
+    if (typeof m.detail === 'string') m.detail = m.detail.replaceAll(OLD_ISLAND_NAME, ISLAND_NAME);
+  }
 }

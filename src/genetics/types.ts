@@ -1,5 +1,5 @@
 /**
- * Core genetic types for Wren Island skinks.
+ * Core genetic types for Calder Island skinks.
  *
  * Diploid model: each organism carries two alleles at each of three loci.
  * Upper case = dominant allele, lower case = recessive allele.

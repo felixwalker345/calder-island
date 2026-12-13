@@ -11,6 +11,8 @@ import { SkinkRig, drawEgg } from './skinkRig';
 import { INK, mulberry } from './color';
 import { bakeHabitatMask, type HabitatMask } from './habitatMask';
 import { StormFx, SWEEP_SECONDS } from './storm';
+import { Raptors } from './birds';
+import type { BirdRisk } from './birdRisk';
 
 const TARGETS = ['woodland', 'grassland', 'uplands', 'wetland'] as const;
 type TargetHabitat = typeof TARGETS[number];
@@ -48,6 +50,8 @@ export class Renderer {
   rigs = new Map<number, SkinkRig>();
   /** The campaign cyclone (brewing at sea, the strike and its aftermath). */
   readonly storm: StormFx;
+  /** Birds of prey circling each habitat; they stoop on skinks the simulation kills by predation. */
+  readonly birds = new Raptors();
   /** Set while the player is choosing a habitat for an intervention. */
   target: string | null = null;
   hoverHabitat: string | null = null;
@@ -237,7 +241,7 @@ export class Renderer {
         continue;
       }
       if (!r.dead) { r.dead = true; r.fade = 1; }
-      r.fade -= dt / 3;
+      if (!r.prey) r.fade -= dt / 3;
       if (r.fade <= 0) { this.rigs.delete(id); this.prevStage.delete(id); }
     }
   }
@@ -260,6 +264,18 @@ export class Renderer {
   private splash(x: number, y: number) {
     for (let i = 0; i < 9; i++) this.bits.push({ x, y, vx: -40 - Math.random() * 60, vy: -Math.random() * 30, life: 0.7, c: '225,238,240', size: 2.2, grav: 40, shape: 'drop' });
   }
+  /**
+   * A skink was killed by a bird: if it is on screen, show the stoop and the carry-off.
+   * Visual only; the death already happened in the simulation.
+   */
+  predation(id: number): void {
+    const r = this.rigs.get(id); if (!r || r.prey) return;
+    const p = r.pts[0], cam = this.cam, hw = (this.cw / 2) / cam.z + 40, hh = (this.ch / 2) / cam.z + 40;
+    const cx = cam.x - this.offX / cam.z, cy = cam.y - this.offY / cam.z;
+    if (Math.abs(p.x - cx) > hw || Math.abs(p.y - cy) > hh) return;
+    this.birds.strike(r, this.isl.habitatAt(p.x, p.y));
+  }
+  setBirdRisk(risk: BirdRisk): void { this.birds.setRisk(risk); }
   private hatchBurst(x: number, y: number) { for (let i = 0; i < 6; i++) this.bits.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -Math.random() * 20, life: 0.8, c: '243,233,210' }); }
 
   // ------------------------------------------------------------ frame
@@ -346,13 +362,15 @@ export class Renderer {
       for (let i = 0; i < heads.length; i += 3) { const x = heads[i], y = heads[i + 1], a = heads[i + 2] * 0.4; g.moveTo(x - Math.sin(a) * 2 + 1.5 * Math.cos(a), y + Math.cos(a) * 2 + 1.5 * Math.sin(a)); g.ellipse(x - Math.sin(a) * 2, y + Math.cos(a) * 2, 1.5, 3.4, a, 0, 6.283); }
       g.fill(); g.stroke();
     }
+    this.birds.update(dt, t, this.rigs);
+    this.birds.drawShadows(g, t, vis);
     // eggs
     for (const o of snap.organisms) if (o.stage === 'egg' && vis(o.pos.x, o.pos.y)) drawEgg(g, o, t, LIFE.incubationDays);
     // depth-sorted trees and skinks
     const pool = this.objs; let no = 0;
     const put = (y: number, k: number, o: unknown) => { const e = pool[no] ?? (pool[no] = { y: 0, k: 0, o: null }); e.y = y; e.k = k; e.o = o; no++; };
     for (const tr of isl.trees) if (vis(tr.x, tr.y)) put(tr.y, 0, tr);
-    for (const r of this.rigs.values()) { const c = r.centre; if (vis(c.x, c.y)) put(c.y, 1, r); }
+    for (const r of this.rigs.values()) { const c = r.centre; if (!r.carried && vis(c.x, c.y)) put(c.y, 1, r); }
     const objs = pool.slice(0, no).sort((a, b) => a.y - b.y);
     const base = g.getTransform();
     for (const { k, o } of objs) {
@@ -379,6 +397,7 @@ export class Renderer {
     this.drawFireAir(g, t, dt, !!fe);
     this.drawTargetEdges(g, t);
     if (stormOn) this.storm.drawAir(g, t, dt, v);
+    this.birds.draw(g, t, px, vis);
     // butterflies
     for (const b of this.flies) {
       b.ph += dt * 14; b.vx += (Math.random() - 0.5) * 80 * dt; b.vy += (Math.random() - 0.5) * 80 * dt; b.vx *= 0.98; b.vy *= 0.98;
@@ -408,7 +427,7 @@ export class Renderer {
     const la = clamp(1.9 - (cam.z / this.fitZ) * 0.9, 0, 0.85);
     if (la > 0.02) {
       g.save(); g.globalAlpha = la; g.font = 'italic 500 16px Fraunces, Georgia, serif'; g.textAlign = 'center';
-      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Wren Island', 800, 108]] as [string, number, number][]) {
+      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Calder Island', 800, 108]] as [string, number, number][]) {
         const sx = (x - cam.x) * cam.z + cw / 2 + this.offX, sy = (y - cam.y) * cam.z + ch / 2 + this.offY;
         g.lineWidth = 3.5; g.strokeStyle = 'rgba(251,246,234,.75)'; g.strokeText(n, sx, sy); g.fillStyle = INK; g.fillText(n, sx, sy);
       }

@@ -1,4 +1,4 @@
-/** Paints Wren Island once into a large offscreen canvas: gouache-style ground, coast, stream, ponds, rocks and details. */
+/** Paints Calder Island once into a large offscreen canvas: gouache-style ground, coast, stream, ponds, rocks and details. */
 import { clamp, smoothstep } from '../core/rng';
 import { fbm, vnoise } from '../core/noise';
 import { CX, CY, HAB, RX, RY, type Island } from '../world/island';

@@ -79,12 +79,12 @@ export function App() {
 
   return (
     <>
-      <canvas ref={canvas} id="world" className={ui.screen === 'title' ? 'attract' : undefined} aria-label="Wren Island. Click a skink to inspect it." role="img" />
+      <canvas ref={canvas} id="world" className={ui.screen === 'title' ? 'attract' : undefined} aria-label="Calder Island. Click a skink to inspect it." role="img" />
       {!game && <div id="loading">Painting the island…</div>}
       {game && ui.screen === 'title' && <TitleScreen game={game} ui={ui} />}
       {game && ui.screen === 'game' && <>
         <div className="card" id="title">
-          <h1>Wren Island</h1>
+          <h1>Calder Island</h1>
           <p><b>{cap(ui.season)}, day {ui.dayOfSeason}</b> · year {ui.year}{ui.mode === 'sandbox' && <span className="modetag">Sandbox</span>}</p>
           {wide && ui.campaign && ui.campaign.status !== 'briefing' && <ObjectivesCard c={ui.campaign} compact={inspecting} />}
         </div>

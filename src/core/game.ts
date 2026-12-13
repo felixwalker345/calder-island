@@ -10,6 +10,7 @@ import type { Organism, Season, SimEvent } from '../simulation/types';
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SECONDS_PER_DAY, TICKS_PER_DAY } from '../simulation/types';
 import { Renderer, drawPortrait } from '../rendering/renderer';
 import { getIsland } from '../world/island';
+import { habitatBirdRisk } from '../rendering/birdRisk';
 import { ResearchLog } from '../research/log';
 import {
   buildSummary, createRun, CYCLONE, isUnlocked, loadProgress, recordResult, scenarioById, SCENARIOS,
@@ -140,7 +141,7 @@ export class Game {
     this.renderer.scars = this.env.grid;
     this.renderer.storm.reset();
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
-    this.prev.clear(); this.renderer.rigs.clear(); this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;
+    this.prev.clear(); this.renderer.birds.reset(); this.renderer.rigs.clear(); this.lastBirdRisk = -9; this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;
     this.renderer.selectedId = null; this.renderer.follow = false;
     this.renderer.cam.tz = this.renderer.fitZ; this.renderer.cam.tx = 800; this.renderer.cam.ty = 500;
     this.lastSave = performance.now() / 1000;
@@ -195,7 +196,7 @@ export class Game {
     // come back paused, so nothing happens before the player has had a look
     this.speed = 0;
     if (this.sim.extinct || this.campaign?.status === 'briefing') this.publish();
-    else this.toast('Welcome back to Wren Island. Press play when you are ready.', 'info');
+    else this.toast('Welcome back to Calder Island. Press play when you are ready.', 'info');
     return true;
   }
 
@@ -323,6 +324,14 @@ export class Game {
     return d >= CYCLONE.warnDay && d < CYCLONE.strikeDay ? (d - CYCLONE.warnDay) / (CYCLONE.strikeDay - CYCLONE.warnDay) : 0;
   }
 
+  private lastBirdRisk = -9;
+  /** How many birds to paint over each habitat, from the skinks living there now (visual only). */
+  private updateBirdRisk() {
+    const isl = getIsland(), skinks: { habitat: string; phenotype: Organism['phenotype'] }[] = [];
+    for (const o of this.sim.organisms) if (o.alive && o.stage !== 'egg') skinks.push({ habitat: isl.habitatAt(o.pos.x, o.pos.y), phenotype: o.phenotype });
+    this.renderer.setBirdRisk(habitatBirdRisk(h => this.env.fitnessContextIn(h), skinks));
+  }
+
   private readEvents() {
     const s = this.sim, fresh = s.eventCount - this.seenEvents; this.seenEvents = s.eventCount;
     if (fresh <= 0) return;
@@ -331,10 +340,11 @@ export class Game {
     for (const e of list) {
       if (e.kind === 'death' && e.cause === 'event') swept.push(e.id);
       if (e.kind === 'catastrophe') { this.renderer.catastrophe(swept, e.before, e.survivors); sound.cue('event'); swept.length = 0; }
+      if (e.kind === 'death' && e.cause === 'predation') this.renderer.predation(e.id);
       if (e.kind === 'birth' && !this.firstHatchShown) { this.firstHatchShown = true; this.toast('The first eggs have hatched. Click a hatchling to see what it inherited.', 'info'); }
       else if (e.kind === 'mutation') { sound.cue('mutation'); this.toast(`New variation: an egg of skink No. ${String(s.get(e.id)?.motherId ?? '?')} carries a mutation, ${e.from} to ${e.to}`, 'info'); }
       else if (e.kind === 'death' && e.id === this.renderer.selectedId) { this.toast(`Skink No. ${e.id} has died (${CAUSE[e.cause]})`, 'warn'); sound.cue('loss'); }
-      else if (e.kind === 'extinction') { this.toast('The last skink on Wren Island has died.', 'warn'); sound.cue('extinct'); }
+      else if (e.kind === 'extinction') { this.toast('The last skink on Calder Island has died.', 'warn'); sound.cue('extinct'); }
     }
   }
 
@@ -363,6 +373,7 @@ export class Game {
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
       this.fpsMeter?.(now);
       this.readEvents(); this.readEnvNotices(); this.readCampaign();
+      if (now - this.lastBirdRisk > 1) { this.lastBirdRisk = now; this.updateBirdRisk(); }
       const found = this.research.journal.entries.length;
       if (found > this.journalSeen && this.journalSeen >= 0 && this.screen === 'game') sound.cue('discovery');
       this.journalSeen = found;

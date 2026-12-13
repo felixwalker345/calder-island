@@ -1,4 +1,4 @@
-/** Life-cycle and physiology constants for the Wren Island skink. Times in game-days (120 per year). */
+/** Life-cycle and physiology constants for the Calder Island skink. Times in game-days (120 per year). */
 import type { LifeStage, Organism, Phenotype } from '../simulation/types';
 
 export const LIFE = {

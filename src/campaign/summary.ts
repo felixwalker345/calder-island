@@ -160,7 +160,7 @@ export function buildSummary(days: readonly DayLike[], log: Pick<RunLog, 'deaths
     : `Compared with the start and day ${ref.day}, when ${ref.population} skinks were alive. Changes that match the conditions (like brown skinks on dry, brown ground) suggest natural selection.`;
 
   return {
-    headline: `The skinks of Wren Island lasted ${duration(lastDay)}`,
+    headline: `The skinks of Calder Island lasted ${duration(lastDay)}`,
     story, factors,
     diversity: { start: dStart, peak: peak.he, end: dEnd, text: dText, lost },
     traits: { changes, note },

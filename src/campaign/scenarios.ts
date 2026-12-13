@@ -110,7 +110,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'newBeginning', number: 1, title: 'A New Beginning', tagline: 'Twenty skinks wash ashore on a raft of driftwood.',
     intro: [
-      'A storm has carried a handful of skinks to Wren Island. There is food and shelter, but twenty animals is a fragile start.',
+      'A storm has carried a handful of skinks to Calder Island. There is food and shelter, but twenty animals is a fragile start.',
       'Help them settle in. Then look closely at their young: every hatchling inherits one allele of each gene from each parent.',
     ],
     concepts: ['Variation', 'Inheritance', 'Dominant and recessive alleles'],
@@ -214,7 +214,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'changingIsland', number: 4, title: 'A Changing Island', tagline: 'Year by year, the island grows warmer and drier.',
     intro: [
-      'Over the next four years Wren Island will slowly warm by about five degrees and lose half of its rain. Wildfires will become more common.',
+      'Over the next four years Calder Island will slowly warm by about five degrees and lose half of its rain. Wildfires will become more common.',
       'Keep the skinks going through the change. Watch which traits rise and fall, and which changes are selection and which are just chance.',
     ],
     concepts: ['Adaptation', 'Natural selection', 'Genetic drift'],
