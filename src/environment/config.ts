@@ -120,17 +120,15 @@ export const SELECTION = {
 /**
  * Intrinsic effects of each trait that do not depend on the environment.
  * A summary for reading only: the simulation applies these through LIFE,
- * BREEDING and PHYSIOLOGY in src/organisms/lifecycle.ts (largeMetabolism 1.45,
- * largeClutchBonus, matureLarge), which the sandbox editor can change.
+ * BREEDING and PHYSIOLOGY in src/organisms/lifecycle.ts (largeMetabolism,
+ * largeClutchBonus, matureSmall/matureLarge, starveSmall/starveLarge), which
+ * the sandbox editor can change. Tail length has no intrinsic cost or benefit:
+ * it only matters through selection (selection.ts).
  */
 export const TRAIT_LIFE_HISTORY = {
   size: {
-    large: { foodNeed: 1.45, reserveCapacity: 1.6, clutchBonusWhenFed: 1, maturityYears: 1.0 },
-    small: { foodNeed: 1.0, reserveCapacity: 1.0, clutchBonusWhenFed: 0, maturityYears: 0.75 },
-  },
-  tail: {
-    long: { reserveCapacity: 1.15 },
-    short: { reserveCapacity: 1.0 },
+    large: { foodNeed: 1.45, extraEggsPerClutch: 1, maturityYears: 1.0, starvationHealthLossPerDay: 0.35 },
+    small: { foodNeed: 1.0, extraEggsPerClutch: 0, maturityYears: 0.75, starvationHealthLossPerDay: 0.5 },
   },
 } as const;
 

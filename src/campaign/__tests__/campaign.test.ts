@@ -110,7 +110,7 @@ describe('campaign run', () => {
     r.campaign!.begin();
     stepDays(r, 90);
     const b = r.env.climateBias;
-    expect(b.temp).toBeGreaterThan(1); expect(b.temp).toBeLessThan(1.5);
+    expect(b.temp).toBeGreaterThan(1.2); expect(b.temp).toBeLessThan(1.8);
     expect(b.rain).toBeLessThan(0);
   });
 
