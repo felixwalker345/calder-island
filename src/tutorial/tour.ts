@@ -19,7 +19,7 @@ export interface TourStep {
 }
 
 export const TOUR: readonly TourStep[] = [
-  { id: 'welcome', title: 'Welcome to Wren Island',
+  { id: 'welcome', title: 'Welcome to Calder Island',
     text: 'Every skink here carries genes for colour, size and tail length. You can’t change their genes. You can change their island.' },
   { id: 'skink', title: 'Meet a skink', waitForSelect: true,
     text: 'Tap any skink on the island to take a closer look.' },

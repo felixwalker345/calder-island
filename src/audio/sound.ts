@@ -1,5 +1,5 @@
 /**
- * Wren Island's sound, all synthesised with the Web Audio API (no audio files, nothing to license).
+ * Calder Island's sound, all synthesised with the Web Audio API (no audio files, nothing to license).
  *
  * - An ambient bed that follows the island: surf swelling on the shore, a breeze, rain when it rains,
  *   and the odd bird (fewer in winter and none in the rain).

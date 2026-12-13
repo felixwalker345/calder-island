@@ -1,5 +1,5 @@
 /**
- * Wren Island: the fixed, hand-designed map. Pure data and geometry, no DOM.
+ * Calder Island: the fixed, hand-designed map. Pure data and geometry, no DOM.
  * Shared by the simulation, the environment model and the renderer.
  */
 import { SimRng, angleDiff, clamp, smoothstep } from '../core/rng';

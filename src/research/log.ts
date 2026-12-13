@@ -158,7 +158,7 @@ export class ResearchLog {
         detail: `An egg${parent?.motherId != null ? ` of skink No. ${parent.motherId}` : ''} carries a new ${e.to} allele (${LOCUS_INFO[e.locus as Locus]?.gene.toLowerCase() ?? e.locus} gene).`,
       });
     } else if (e.kind === 'extinction') {
-      this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Wren Island died.' });
+      this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Calder Island died.' });
     }
   }
 

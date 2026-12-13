@@ -15,7 +15,7 @@ npm run build    # static build in dist/
 | --- | --- | --- |
 | `src/simulation/` | Living island | `types.ts` is the shared contract; `Simulation` tick loop |
 | `src/organisms/` | Living island | Behaviour state machine, life cycle |
-| `src/world/` | Living island | Fixed Wren Island geometry, habitat raster, trees, rocks (no DOM) |
+| `src/world/` | Living island | Fixed Calder Island geometry, habitat raster, trees, rocks (no DOM) |
 | `src/core/` | Living island | Seeded RNG, maths, noise |
 | `src/rendering/`, `src/ui/` | Living island | Canvas renderer, React UI |
 | `src/genetics/` | Genetics engine | Genotype, Phenotype, phenotypeOf, breed, FitnessModel, stats |
@@ -32,7 +32,7 @@ The game opens on a title screen (a sandbox island plays behind it). **Sandbox**
 
 ## Saving
 
-One island is kept in localStorage under `island-evolution.save` (campaign leaves stay under `island-evolution.campaign`, separately, so they survive a new run). The game autosaves every 20 seconds while a run is open, when the tab is hidden or closed, on leaving to the menu and when a scenario ends; **Continue** on the title screen restores it paused.
+One island is kept in localStorage under `island-evolution.save` (the storage keys and the save's `app` id keep the game's old repo name on purpose, so saves made before the rename to Calder Island still load) (campaign leaves stay under `island-evolution.campaign`, separately, so they survive a new run). The game autosaves every 20 seconds while a run is open, when the tab is hidden or closed, on leaving to the menu and when a scenario ends; **Continue** on the title screen restores it paused.
 
 A save holds the whole run: simulation (organisms, seeded RNG state, queued commands, stats, recent events), environment, run log, campaign progress, research log and journal, plus the camera. Dead skinks are dropped except those the living still point at (parents, mates), since nothing else reads them. A restored run continues exactly as if it had never stopped: `src/save/__tests__/save.test.ts` checks this byte for byte.
 
