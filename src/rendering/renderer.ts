@@ -11,7 +11,8 @@ import { SkinkRig, drawEgg } from './skinkRig';
 import { INK, mulberry } from './color';
 import { bakeHabitatMask, type HabitatMask } from './habitatMask';
 import { StormFx, SWEEP_SECONDS } from './storm';
-import { Raptors } from './birds';
+import { HIDDEN_MATCH, Raptors, type BirdHooks } from './birds';
+import { SELECTION } from '../environment/config';
 import type { BirdRisk } from './birdRisk';
 
 const TARGETS = ['woodland', 'grassland', 'uplands', 'wetland'] as const;
@@ -98,6 +99,7 @@ export class Renderer {
     this.coast = makeCoastTable(this.isl);
     this.storm = new StormFx(this.isl);
     this.setupAmbient();
+    this.birds.hooks = this.birdHooks();
     this.resize();
   }
 
@@ -132,7 +134,7 @@ export class Renderer {
   zoomTo(z: number) { this.cam.tz = clamp(z, this.fitZ * 0.85, this.fitZ * 4.2); }
   pick(sx: number, sy: number): number | null {
     const w = this.toWorld(sx, sy); let best: number | null = null;
-    for (const r of this.rigs.values()) if (!r.dead && !r.sweep && r.hits(w.x, w.y, 8 / this.cam.z)) best = r.id;
+    for (const r of this.rigs.values()) if (!r.dead && !r.sweep && !r.prey && r.hits(w.x, w.y, 8 / this.cam.z)) best = r.id;
     return best;
   }
 
@@ -218,6 +220,7 @@ export class Renderer {
 
   /** Keep one rig per living organism; dead ones fade out. pos(o) gives the interpolated position. */
   syncRigs(organisms: readonly Organism[], pos: (o: Organism) => { x: number; y: number }, dt: number, anim: number): void {
+    this.animating = anim > 0;
     const seen = new Set<number>();
     for (const o of organisms) {
       if (o.stage === 'egg') { this.prevStage.set(o.id, 'egg'); continue; }
@@ -240,8 +243,13 @@ export class Renderer {
         if (r.fade <= 0) { this.rigs.delete(id); this.prevStage.delete(id); }
         continue;
       }
+      if (r.prey) {
+        // a bird is coming for it: it freezes where it is (still breathing) until taken
+        if (!r.carried) { const h = r.pts[0]; r.update(h.x, h.y, dt, anim); }
+        continue;
+      }
       if (!r.dead) { r.dead = true; r.fade = 1; }
-      if (!r.prey) r.fade -= dt / 3;
+      r.fade -= dt / 3;
       if (r.fade <= 0) { this.rigs.delete(id); this.prevStage.delete(id); }
     }
   }
@@ -252,7 +260,7 @@ export class Renderer {
   catastrophe(killed: readonly number[], before: number, survivors: number): void {
     const t = performance.now() / 1000, dead = new Set(killed);
     const alive: number[] = [];
-    for (const r of this.rigs.values()) if (!dead.has(r.id) && !r.dead) alive.push(r.id);
+    for (const r of this.rigs.values()) if (!dead.has(r.id) && !r.dead && !r.prey) alive.push(r.id);
     this.storm.strike(t, before, survivors, alive);
     for (const id of killed) {
       const r = this.rigs.get(id); if (!r) continue;
@@ -276,6 +284,35 @@ export class Renderer {
     this.birds.strike(r, this.isl.habitatAt(p.x, p.y));
   }
   setBirdRisk(risk: BirdRisk): void { this.birds.setRisk(risk); }
+  private groundTone: SimSnapshot['env']['habitats'] | null = null;
+  private animating = false;
+  /** How well a skink matches the ground under it: |skin tone - ground tone| (0 = perfect). */
+  private matchOf(r: SkinkRig): { match: number; ground: number } {
+    const p = r.pts[0], h = this.isl.habitatAt(p.x, p.y);
+    const ground = this.groundTone && h !== 'sea' ? this.groundTone[h].groundColour : 0.5;
+    return { match: Math.abs(SELECTION.skinTone[r.colour] - ground), ground };
+  }
+  private birdHooks(): BirdHooks {
+    return {
+      matchOf: r => this.matchOf(r),
+      hiddenNear: (x, y, radius) => {
+        const cam = this.cam, hw = (this.cw / 2) / cam.z, hh = (this.ch / 2) / cam.z, cx = cam.x - this.offX / cam.z, cy = cam.y - this.offY / cam.z;
+        let best: { rig: SkinkRig; match: number; ground: number } | null = null, bd = Infinity;
+        for (const r of this.rigs.values()) {
+          if (r.dead || r.prey || r.sweep) continue;
+          const p = r.pts[0]; if (Math.abs(p.x - cx) > hw - 30 || Math.abs(p.y - cy) > hh - 30) continue;
+          const d = Math.hypot(p.x - x, p.y - y); if (d > radius) continue;
+          const m = this.matchOf(r); if (m.match >= HIDDEN_MATCH) continue;
+          if (d < bd) { bd = d; best = { rig: r, ...m }; }
+        }
+        return best;
+      },
+      puff: (x, y, caught) => {
+        for (let i = 0; i < (caught ? 14 : 10); i++) this.bits.push({ x, y, vx: (Math.random() - 0.5) * 50, vy: -Math.random() * 26, life: 0.7 + Math.random() * 0.4, max: 0.9, c: ['196,174,130', '170,150,110', '222,206,170'][i % 3], size: 2.6, grav: 40 });
+        if (!caught) for (let i = 0; i < 6; i++) this.bits.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 20, life: 1, max: 1, c: '120,160,70', size: 3.4, grav: 20, shape: 'leaf' });
+      },
+    };
+  }
   private hatchBurst(x: number, y: number) { for (let i = 0; i < 6; i++) this.bits.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -Math.random() * 20, life: 0.8, c: '243,233,210' }); }
 
   // ------------------------------------------------------------ frame
@@ -362,8 +399,9 @@ export class Renderer {
       for (let i = 0; i < heads.length; i += 3) { const x = heads[i], y = heads[i + 1], a = heads[i + 2] * 0.4; g.moveTo(x - Math.sin(a) * 2 + 1.5 * Math.cos(a), y + Math.cos(a) * 2 + 1.5 * Math.sin(a)); g.ellipse(x - Math.sin(a) * 2, y + Math.cos(a) * 2, 1.5, 3.4, a, 0, 6.283); }
       g.fill(); g.stroke();
     }
-    this.birds.update(dt, t, this.rigs);
-    this.birds.drawShadows(g, t, vis);
+    this.groundTone = snap.env.habitats;
+    this.birds.update(dt, t, this.rigs, this.animating);
+    this.birds.drawShadows(g, t, z, vis);
     // eggs
     for (const o of snap.organisms) if (o.stage === 'egg' && vis(o.pos.x, o.pos.y)) drawEgg(g, o, t, LIFE.incubationDays);
     // depth-sorted trees and skinks
@@ -397,7 +435,7 @@ export class Renderer {
     this.drawFireAir(g, t, dt, !!fe);
     this.drawTargetEdges(g, t);
     if (stormOn) this.storm.drawAir(g, t, dt, v);
-    this.birds.draw(g, t, px, vis);
+    this.birds.draw(g, t, px, z, vis);
     // butterflies
     for (const b of this.flies) {
       b.ph += dt * 14; b.vx += (Math.random() - 0.5) * 80 * dt; b.vy += (Math.random() - 0.5) * 80 * dt; b.vx *= 0.98; b.vy *= 0.98;

@@ -373,6 +373,7 @@ export class Game {
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
       this.fpsMeter?.(now);
       this.readEvents(); this.readEnvNotices(); this.readCampaign();
+      if (this.renderer.birds.drainCries() > 0 && this.screen === 'game') sound.cue('hawk');
       if (now - this.lastBirdRisk > 1) { this.lastBirdRisk = now; this.updateBirdRisk(); }
       const found = this.research.journal.entries.length;
       if (found > this.journalSeen && this.journalSeen >= 0 && this.screen === 'game') sound.cue('discovery');

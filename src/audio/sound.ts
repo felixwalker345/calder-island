@@ -13,7 +13,7 @@ import type { Season } from '../simulation/types';
 
 export type Cue =
   | 'click' | 'intervene' | 'refuse' | 'event' | 'eventEnd' | 'mutation'
-  | 'discovery' | 'won' | 'failed' | 'extinct' | 'select' | 'loss';
+  | 'discovery' | 'won' | 'failed' | 'extinct' | 'select' | 'loss' | 'hawk';
 
 export interface AmbientState { raining: boolean; season: Season; speed: number; active: boolean }
 
@@ -163,7 +163,7 @@ class SoundScape {
     if (!this.ctx || this.muted || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     // the same cue twice in quick succession (e.g. at fast forward) plays once
-    const gap = c === 'click' ? 0.04 : c === 'mutation' || c === 'loss' ? 1.5 : 0.25;
+    const gap = c === 'click' ? 0.04 : c === 'mutation' || c === 'loss' ? 1.5 : c === 'hawk' ? 3 : 0.25;
     if (t - (this.lastCue.get(c) ?? -9) < gap) return;
     this.lastCue.set(c, t);
     const { C4, D4, E4, A4, C5, E5, G5, A5, C6, D6, E6, G6 } = NOTE;
@@ -176,6 +176,8 @@ class SoundScape {
       case 'eventEnd': this.note(G5, t, 0.6, 0.05); this.note(E5, t + 0.12, 0.8, 0.05); break;
       case 'mutation': [G6, A5 * 2, C6 * 2, D6].forEach((f, i) => this.note(f, t + i * 0.06, 0.35, 0.025, 0)); break;
       case 'discovery': this.note(C6, t, 1.2, 0.05); this.note(E6, t + 0.12, 1.2, 0.045); this.note(G6, t + 0.24, 1.6, 0.04); break;
+      // a thin, distant two-note cry as a bird starts its stoop
+      case 'hawk': this.note(E6, t, 0.22, 0.018, 0.3); this.note(D6, t + 0.16, 0.45, 0.014, 0.3); break;
       case 'loss': this.note(D4, t, 1.2, 0.06, 0.05); break;
       case 'won': [C5, E5, G5, C6, E6].forEach((f, i) => this.note(f, t + i * 0.13, 1.4, 0.07)); break;
       case 'failed': [A4, E4, D4].forEach((f, i) => this.note(f, t + i * 0.28, 1.4, 0.07, 0.08)); break;
