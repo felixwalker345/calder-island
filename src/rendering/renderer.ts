@@ -8,18 +8,19 @@ import { getIsland, HAB, type Island } from '../world/island';
 import { DEEP_SEA, bakeTerrain, coastPath, makeCoastTable } from './terrain';
 import { makeTreeSprite, spriteLevel, type Sprite } from './sprites';
 import { SkinkRig, drawEgg } from './skinkRig';
-import { INK, mulberry } from './color';
+import { INK, css, hex, mix, mulberry, type RGB } from './color';
 import { bakeHabitatMask, type HabitatMask } from './habitatMask';
 import { StormFx, SWEEP_SECONDS } from './storm';
 import { HIDDEN_MATCH, Raptors, type BirdHooks } from './birds';
 import { SELECTION } from '../environment/config';
 import type { BirdRisk } from './birdRisk';
+import { Landscape, type Prop } from './landscape';
 
 const TARGETS = ['woodland', 'grassland', 'uplands', 'wetland'] as const;
 type TargetHabitat = typeof TARGETS[number];
 
 export interface Camera { x: number; y: number; z: number; tx: number; ty: number; tz: number }
-interface Tuft { x: number; y: number; h: number; n: number; pal: number; ph: number; fl: number }
+interface Tuft { x: number; y: number; h: number; n: number; pal: number; ph: number; fl: number; hab: number }
 interface Bit { x: number; y: number; vx: number; vy: number; life: number; c: string; size?: number; grav?: number; max?: number; shape?: 'dot' | 'leaf' | 'drop' }
 /** What an intervention scatters where it lands: colour (r,g,b list), motion and shape. */
 const LANDING: Record<string, { c: string[]; up: number; grav: number; shape: Bit['shape']; size: number; n: number }> = {
@@ -41,6 +42,10 @@ interface Reed { x: number; y: number; n: number; h: number; ph: number; cat: bo
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const TUFT_COL = [['#6E9443', '#A9C86B', '#C6D884'], ['#8F8A55', '#C8BF7A', '#DCD39A'], ['#5E8F4D', '#8DB560', '#A9C87A']];
+const TUFT_RGB = TUFT_COL.map(p => p.map(hex));
+/** Grass that has been grazed bare or dried out: straw, then frost-silvered in a hard winter. */
+const STRAW: RGB[] = ['#9A8550', '#C8B275', '#DDCB98'].map(hex), FROST: RGB = hex('#E4ECF0');
+const TUFT_HABS = [HAB.beach, HAB.grassland, HAB.woodland, HAB.uplands, HAB.wetland];
 const FLOWER = ['', '#FFF8E6', '#F4D35E', '#D9A5D6'];
 const SEASON_TINT: Record<Season, string | null> = { spring: null, summer: 'rgba(255,214,120,.05)', autumn: 'rgba(214,140,60,.09)', winter: 'rgba(190,210,235,.14)' };
 
@@ -58,6 +63,8 @@ export class Renderer {
   readonly storm: StormFx;
   /** Birds of prey circling each habitat; they stoop on skinks the simulation kills by predation. */
   readonly birds = new Raptors();
+  /** The island reacting to the player's actions and the climate (washes, ponds, goats, perches...). */
+  readonly land: Landscape;
   /** Set while the player is choosing a habitat for an intervention. */
   target: string | null = null;
   hoverHabitat: string | null = null;
@@ -88,6 +95,7 @@ export class Renderer {
   get raining() { return this.rain > 0.3; }
   /** Screen-space caches: the terrain under a still camera, and the light/vignette/grain grade. */
   private ground: { c: HTMLCanvasElement; key: string } | null = null;
+  private washes: HTMLCanvasElement | null = null;
   private grade: { c: HTMLCanvasElement; key: string } | null = null;
   private cloudSprite: HTMLCanvasElement | null = null;
   private objs: { y: number; k: number; o: unknown }[] = [];
@@ -103,6 +111,7 @@ export class Renderer {
     this.sprites = [0, 1, 2, 3, 4].map(makeTreeSprite);
     this.coast = makeCoastTable(this.isl);
     this.storm = new StormFx(this.isl);
+    this.land = new Landscape(this.isl, h => this.mask(h).fill);
     this.setupAmbient();
     this.birds.hooks = this.birdHooks();
     this.resize();
@@ -122,6 +131,8 @@ export class Renderer {
     this.cam.z *= this.fitZ / old; this.cam.tz *= this.fitZ / old;
   }
   panelLeft = 0; panelBottom = 0; panelTop = 0;
+  /** The island's name sits out at sea, just clear of the north coast (world y). */
+  private get nameY(): number { const th = -Math.PI / 2; return 500 + 380 * this.isl.coastRadius(th) * Math.sin(th) * 1.06 - 12; }
   /**
    * Safety net for slow devices: on a high-density screen that cannot keep up, render a little below
    * native density (never below one pixel per CSS pixel, so standard screens are never affected).
@@ -200,7 +211,7 @@ export class Renderer {
     for (let n = 0; n < 9000 && this.tufts.length < 420; n++) {
       const x = R(160, 1440), y = R(130, 880); if (!ok(x, y)) continue; const h = isl.habitatCodeAt(x, y);
       const p = h === HAB.grassland ? 1 : h === HAB.uplands ? 0.18 : h === HAB.wetland ? 0.4 : h === HAB.woodland ? 0.08 : 0;
-      if (rnd() < p && farTree(x, y)) this.tufts.push({ x, y, h: h === HAB.uplands ? R(5, 8) : R(6, 11), n: 3 + ((rnd() * 3) | 0), pal: h === HAB.uplands ? 1 : h === HAB.grassland ? 0 : 2, ph: R(0, 6), fl: h === HAB.grassland && rnd() < 0.22 ? ((rnd() * 3) | 0) + 1 : 0 });
+      if (rnd() < p && farTree(x, y)) this.tufts.push({ x, y, h: h === HAB.uplands ? R(5, 8) : R(6, 11), n: 3 + ((rnd() * 3) | 0), pal: h === HAB.uplands ? 1 : h === HAB.grassland ? 0 : 2, ph: R(0, 6), fl: h === HAB.grassland && rnd() < 0.22 ? ((rnd() * 3) | 0) + 1 : 0, hab: h });
     }
     this.tufts.sort((a, b) => a.y - b.y);
     this.tuftWind = new Float32Array(this.tufts.length);
@@ -337,11 +348,14 @@ export class Renderer {
     this.rain += (Math.max(snap.env.raining ? 1 : 0, stormOn ? this.storm.rain(t) : 0) - this.rain) * Math.min(1, dt * 1.2);
 
     const { cw, ch, dpr } = this; const z = cam.z, px = z * dpr;
+    this.land.update(t, dt, this.animating);
+    this.washes = this.land.washes(t);
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.groundLayer(), 0, 0);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.save(); g.translate(cw / 2 + this.offX, ch / 2 + this.offY); g.scale(z, z); g.translate(-cam.x, -cam.y);
     const v = { x0: cam.x - (cw / 2 + this.offX) / z - 60, x1: cam.x + (cw / 2 - this.offX) / z + 60, y0: cam.y - (ch / 2 + this.offY) / z - 60, y1: cam.y + (ch / 2 - this.offY) / z + 90 };
     const vis = (x: number, y: number) => x > v.x0 && x < v.x1 && y > v.y0 && y < v.y1;
+    this.land.drawGround(g, t, vis);
     if (this.target || this.flashes.length) this.drawTargetFill(g, t);
     // events: ease each atmosphere toward its target; track the wildfire's area
     const live = snap.env.activeEvents; const fe = live.find(e => e.kind === 'wildfire' && e.area);
@@ -372,31 +386,40 @@ export class Renderer {
       const a = t * 0.4 + i * 2.1 + p.x; const x = p.x + Math.cos(a) * p.rx * 0.5, y = p.y + Math.sin(a * 1.3) * p.ry * 0.4;
       g.strokeStyle = `rgba(225,245,238,${0.25 + 0.2 * Math.sin(t * 1.3 + i)})`; g.lineWidth = 1.1; g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.stroke();
     }
-    // grass, batched by colour
+    // grass, batched by habitat and shade: tufts are as tall and as green as the habitat's plants really are
     const tw = this.tuftWind;
     for (let i = 0; i < this.tufts.length; i++) { const u = this.tufts[i]; tw[i] = vis(u.x, u.y) ? this.wind(u.x, u.y, t) : NaN; }
-    for (let pi = 0; pi < 3; pi++) for (let ci = 0; ci < 3; ci++) {
-      g.strokeStyle = TUFT_COL[pi][ci]; g.lineWidth = ci === 0 ? 1.7 : 1.2; g.beginPath();
-      for (let i = 0; i < this.tufts.length; i++) {
-        const u = this.tufts[i]; if (u.pal !== pi || tw[i] !== tw[i]) continue; const w = tw[i] + Math.sin(t * 2.2 + u.ph) * 0.06;
-        for (let b = 0; b < u.n; b++) {
-          if ((b + ci) % 3 !== 0 && ci !== 0) continue;
-          const bx = u.x + (b - (u.n - 1) / 2) * 1.7 + (ci ? -0.4 : 0.4), lean = (b - (u.n - 1) / 2) * 0.28, h = u.h * (1 - 0.12 * Math.abs(b - (u.n - 1) / 2));
-          g.moveTo(bx, u.y); g.quadraticCurveTo(bx + lean * h * 0.3 + w * h * 0.2, u.y - h * 0.6, bx + lean * h * 0.5 + w * h * 0.55, u.y - h);
+    for (const hc of TUFT_HABS) {
+      const look = this.land.tuftLook(hc), sc = look.scale;
+      for (let ci = 0; ci < 3; ci++) {
+        let pal = -1;
+        g.lineWidth = ci === 0 ? 1.7 : 1.2; g.beginPath();
+        for (let i = 0; i < this.tufts.length; i++) {
+          const u = this.tufts[i]; if (u.hab !== hc || tw[i] !== tw[i]) continue; pal = u.pal; const w = tw[i] + Math.sin(t * 2.2 + u.ph) * 0.06, uh = u.h * sc;
+          for (let b = 0; b < u.n; b++) {
+            if ((b + ci) % 3 !== 0 && ci !== 0) continue;
+            const bx = u.x + (b - (u.n - 1) / 2) * 1.7 + (ci ? -0.4 : 0.4), lean = (b - (u.n - 1) / 2) * 0.28, h = uh * (1 - 0.12 * Math.abs(b - (u.n - 1) / 2));
+            g.moveTo(bx, u.y); g.quadraticCurveTo(bx + lean * h * 0.3 + w * h * 0.2, u.y - h * 0.6, bx + lean * h * 0.5 + w * h * 0.55, u.y - h);
+          }
         }
+        if (pal < 0) continue;
+        g.strokeStyle = look.brown + look.frost < 0.01 ? TUFT_COL[pal][ci] : css(mix(mix(TUFT_RGB[pal][ci], STRAW[ci], look.brown), FROST, look.frost * 0.6));
+        g.stroke();
       }
-      g.stroke();
     }
     for (let fl = 1; fl <= 3; fl++) {
+      // flowers go over when the grass is grazed or dried off
+      const gl = this.land.tuftLook(HAB.grassland); if (gl.brown > 0.6 || gl.scale < 0.55 || gl.frost > 0.5) break;
       g.fillStyle = FLOWER[fl]; g.beginPath();
-      for (let i = 0; i < this.tufts.length; i++) { const u = this.tufts[i]; if (u.fl !== fl || tw[i] !== tw[i]) continue; const x = u.x + tw[i] * u.h * 0.55, y = u.y - u.h - 1; g.moveTo(x + 1.7, y); g.arc(x, y, 1.7, 0, 6.283); }
+      for (let i = 0; i < this.tufts.length; i++) { const u = this.tufts[i]; if (u.fl !== fl || tw[i] !== tw[i]) continue; const x = u.x + tw[i] * u.h * gl.scale * 0.55, y = u.y - u.h * gl.scale - 1; g.moveTo(x + 1.7, y); g.arc(x, y, 1.7, 0, 6.283); }
       g.fill();
     }
     // reeds
-    g.lineWidth = 1.3; g.strokeStyle = '#6F8C46'; g.beginPath(); const heads = this.heads; heads.length = 0;
+    const rl = this.land.tuftLook(HAB.wetland), rs = 0.45 + 0.55 * rl.scale;
+    g.lineWidth = 1.3; g.strokeStyle = rl.brown > 0.01 ? css(mix(hex('#6F8C46'), hex('#A38B58'), rl.brown)) : '#6F8C46'; g.beginPath(); const heads = this.heads; heads.length = 0;
     for (const r of this.reeds) {
       if (!vis(r.x, r.y)) continue; const w = this.wind(r.x, r.y, t) * 1.2 + Math.sin(t * 1.4 + r.ph) * 0.08;
-      for (let b = 0; b < r.n; b++) { const bx = r.x + (b - r.n / 2) * 1.6, h = r.h * (0.7 + (0.3 * ((b * 7) % 3)) / 2); const ex = bx + w * h * 0.45 + (b - r.n / 2) * 0.8, ey = r.y - h; g.moveTo(bx, r.y); g.quadraticCurveTo(bx + w * h * 0.1, r.y - h * 0.6, ex, ey); if (r.cat && b % 2 === 0) heads.push(ex, ey, w); }
+      for (let b = 0; b < r.n; b++) { const bx = r.x + (b - r.n / 2) * 1.6, h = rs * r.h * (0.7 + (0.3 * ((b * 7) % 3)) / 2); const ex = bx + w * h * 0.45 + (b - r.n / 2) * 0.8, ey = r.y - h; g.moveTo(bx, r.y); g.quadraticCurveTo(bx + w * h * 0.1, r.y - h * 0.6, ex, ey); if (r.cat && b % 2 === 0) heads.push(ex, ey, w); }
     }
     g.stroke();
     if (heads.length) {
@@ -414,9 +437,11 @@ export class Renderer {
     const put = (y: number, k: number, o: unknown) => { const e = pool[no] ?? (pool[no] = { y: 0, k: 0, o: null }); e.y = y; e.k = k; e.o = o; no++; };
     for (const tr of isl.trees) if (vis(tr.x, tr.y)) put(tr.y, 0, tr);
     for (const r of this.rigs.values()) { const c = r.centre; if (!r.carried && vis(c.x, c.y)) put(c.y, 1, r); }
+    for (const p of this.land.standing(vis)) put(p.y, 2, p);
     const objs = pool.slice(0, no).sort((a, b) => a.y - b.y);
     const base = g.getTransform();
     for (const { k, o } of objs) {
+      if (k === 2) { (o as Prop).draw(g, t, px); continue; }
       if (k === 0) {
         const tr = o as Island['trees'][number]; const sp = this.sprites[tr.kind];
         const sw = Math.sin(t * 0.9 + tr.phase) * 0.018 * (1 + this.rain * 1.5) + this.wind(tr.x, tr.y, t) * 0.01;
@@ -437,6 +462,7 @@ export class Renderer {
     }
     // particles
     this.drawBits(g, t, dt);
+    this.land.drawAir(g, t, vis, this.rain, snap.env.season === 'winter');
     this.drawFireAir(g, t, dt, !!fe);
     this.drawTargetEdges(g, t);
     if (stormOn) this.storm.drawAir(g, t, dt, v);
@@ -470,7 +496,7 @@ export class Renderer {
     const la = clamp(1.9 - (cam.z / this.fitZ) * 0.9, 0, 0.85);
     if (la > 0.02) {
       g.save(); g.globalAlpha = la; g.font = 'italic 500 16px Fraunces, Georgia, serif'; g.textAlign = 'center';
-      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Calder Island', 800, 108]] as [string, number, number][]) {
+      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Calder Island', 800, this.nameY]] as [string, number, number][]) {
         const sx = (x - cam.x) * cam.z + cw / 2 + this.offX, sy = (y - cam.y) * cam.z + ch / 2 + this.offY;
         g.lineWidth = 3.5; g.strokeStyle = 'rgba(251,246,234,.75)'; g.strokeText(n, sx, sy); g.fillStyle = INK; g.fillText(n, sx, sy);
       }
@@ -547,12 +573,14 @@ export class Renderer {
   /** Sea and baked terrain as seen by the camera. Repainted only when the camera or canvas size changes. */
   private groundLayer(): HTMLCanvasElement {
     const { cam, cw, ch, dpr, isl } = this;
-    const key = `${this.canvas.width}x${this.canvas.height}|${cam.x}|${cam.y}|${cam.z}|${this.offX}|${this.offY}`;
+    const key = `${this.canvas.width}x${this.canvas.height}|${cam.x}|${cam.y}|${cam.z}|${this.offX}|${this.offY}|${this.land.washKey}`;
     if (this.ground?.key === key) return this.ground.c;
     const c = this.screenCanvas(this.ground?.c); const g = c.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = DEEP_SEA; g.fillRect(0, 0, cw, ch);
     g.translate(cw / 2 + this.offX, ch / 2 + this.offY); g.scale(cam.z, cam.z); g.translate(-cam.x, -cam.y);
     g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(this.terrain, 0, 0, isl.width, isl.height);
+    // how the habitats look now (grazed, dried, frosted...), painted with the ground so it is only redone when it changes
+    if (this.washes) g.drawImage(this.washes, 0, 0, isl.width, isl.height);
     this.ground = { c, key };
     return c;
   }

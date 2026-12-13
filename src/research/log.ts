@@ -178,7 +178,7 @@ export class ResearchLog {
     this.moments.push({
       day: a.day, kind: 'action', action: a.kind, harsh: a.harsh, title: `${a.label}${where}`,
       detail: a.harsh
-        ? `You made life harder${where} for ${a.durationDays} days. The field notes will compare who survived it.`
+        ? `You hindered the skinks${where} for ${a.durationDays} days. The field notes will compare who survived it.`
         : `You helped the skinks${where} for ${a.durationDays} day${a.durationDays === 1 ? '' : 's'}.`,
     });
     if (a.harsh && a.habitat && a.habitatName) this.journal.onAction({ kind: a.kind, day: a.day, endDay: a.day + a.durationDays, habitat: a.habitat, habitatName: a.habitatName }, sim, this.latest);

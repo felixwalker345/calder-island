@@ -99,7 +99,7 @@ td.g { font: 650 15px Fraunces, Georgia, serif; text-align: center; width: 56px;
 .effects { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .effect { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; background: rgba(251, 246, 234, .92); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; box-shadow: 0 3px 10px rgba(10, 35, 48, .18); }
 .effect .i { width: 16px; height: 16px; } .effect b { color: var(--teal); }
-/* help / harder switch: harsh actions wear a muted rust so they read as pressure, not as help */
+/* help / hinder switch: harsh actions wear a muted rust so they read as pressure, not as help */
 .kitside { display: flex; flex-direction: column; gap: 3px; flex: none; }
 .kitside button { border: 1px solid var(--line); background: #FFFDF6; color: var(--ink2); border-radius: 8px; font: 700 11px/1 'Nunito Sans', sans-serif; padding: 6px 8px; min-width: 56px; cursor: pointer; }
 .kitside button:hover { background: var(--paper2); }

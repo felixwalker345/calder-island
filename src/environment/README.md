@@ -69,7 +69,7 @@ Two ways to apply selection in the simulation:
 
 ### Stressors (harsher conditions)
 
-The player can also make one habitat harder, to apply selection pressure on purpose. Like
+The player can also hinder the skinks in one habitat (the Hinder side of the field kit), to apply selection pressure on purpose. Like
 everything else here they change the island, never the skinks: survival and breeding shift,
 genes do not. Each one ends its helpful opposite in that habitat (and the reverse). Off when
 `EnvironmentOptions.stressors` is false (campaign scenario 1).
