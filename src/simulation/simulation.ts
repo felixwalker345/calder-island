@@ -4,7 +4,7 @@
  */
 import { neutralFitness, deathProbability, type FitnessModel } from '../genetics';
 import { SimRng, angleDiff, clamp } from '../core/rng';
-import { LIFE, baseHazard, isMature, metabolicCost, stageForAge, walkSpeed } from '../organisms/lifecycle';
+import { BREEDING, LIFE, PHYSIOLOGY, baseHazard, isMature, metabolicCost, stageForAge, walkSpeed } from '../organisms/lifecycle';
 import { getIsland } from '../world/island';
 import { StubEnvironment } from './envStub';
 import { dominantFrequencies, inherit, phenotypeOf, randomFounder } from './geneticsAdapter';
@@ -196,7 +196,7 @@ export class Simulation {
     for (const e of this.env.step(DT, this.rng)) this.emit({ kind: 'env', day: this.day, event: e });
     if (this.tick % 5 === 0) this.rainingNow = this.env.snapshot().raining;
     const pop = this.population;
-    const crowd = pop > this.config.softCap ? 0.05 * (pop / this.config.softCap - 1) : 0;
+    const crowd = pop > this.config.softCap ? BREEDING.crowdingHazard * (pop / this.config.softCap - 1) : 0;
     const list = this.organisms;
     for (let i = 0; i < list.length; i++) {
       const o = list[i];
@@ -234,7 +234,7 @@ export class Simulation {
     o.ageDays += DT;
     const cond = this.env.conditionsAt(o.pos.x, o.pos.y);
     // eggs fail more in very dry or flooded ground
-    const h = baseHazard(o) * (cond.moisture < 0.15 || cond.moisture > 0.95 ? 4 : 1);
+    const h = baseHazard(o) * (cond.moisture < 0.15 || cond.moisture > 0.95 ? PHYSIOLOGY.eggBadGroundFactor : 1);
     if (this.rng.chance(h * DT)) { this.die(o, 'eggFailed'); return; }
     if (o.ageDays >= LIFE.incubationDays) {
       o.stage = 'hatchling'; o.ageDays = 0; o.state = 'rest'; o.stateTimer = this.rng.range(0.2, 0.6);
@@ -254,8 +254,8 @@ export class Simulation {
     const cold = cond.temperature < 12 ? 0.75 : 1; // sluggish and thrifty in the cold
     const moving = o.speed > 1 ? 1.4 : o.state === 'bask' ? 0.75 : 1;
     o.energy -= metabolicCost(o) * cold * moving * DT;
-    if (o.energy <= 0) { o.energy = 0; o.health -= (o.phenotype.size === 'large' ? 0.35 : 0.5) * DT; } // bigger reserves last longer
-    else if (o.energy > 0.3) o.health = Math.min(1, o.health + 0.08 * DT);
+    if (o.energy <= 0) { o.energy = 0; o.health -= (o.phenotype.size === 'large' ? PHYSIOLOGY.starveLarge : PHYSIOLOGY.starveSmall) * DT; } // bigger reserves last longer
+    else if (o.energy > 0.3) o.health = Math.min(1, o.health + PHYSIOLOGY.recovery * DT);
 
     this.behave(o, cond);
 
@@ -276,7 +276,7 @@ export class Simulation {
 
   private canBreed(o: Organism): boolean {
     return o.alive && isMature(o) && (o.stage === 'adult' || o.stage === 'elder') &&
-      (LIFE.breedSeasons as readonly string[]).includes(this.season) && o.health > 0.5 &&
+      LIFE.breedSeasons.includes(this.season) && o.health > BREEDING.minMateHealth &&
       (o.sex === 'male' || o.lastBreedDay == null || this.day - o.lastBreedDay >= LIFE.clutchIntervalDays);
   }
 
@@ -298,7 +298,7 @@ export class Simulation {
       const f = this.env.findFood(o.pos.x, o.pos.y, o.stage === 'hatchling' ? 120 : 220, 0.12);
       this.setState(o, 'seekFood', 4);
       o.target = f ? this.jitter(f, 9) : this.randomTarget(o, 120, 260);
-    } else if (o.sex === 'female' && o.gravidBy == null && (o.state === 'wander' || o.state === 'rest' || o.state === 'bask') && o.energy > 0.55 && this.canBreed(o)) {
+    } else if (o.sex === 'female' && o.gravidBy == null && (o.state === 'wander' || o.state === 'rest' || o.state === 'bask') && o.energy > BREEDING.minMateEnergy && this.canBreed(o)) {
       const m = this.findMate(o);
       if (m) { this.setState(o, 'seekMate', 4); o.targetId = m.id; }
     }
@@ -328,7 +328,7 @@ export class Simulation {
         if (o.stateTimer <= 0) {
           const partner = this.get(o.targetId);
           if (o.sex === 'female' && partner && partner.alive) {
-            o.gravidBy = partner.id; o.lastBreedDay = this.day; partner.lastBreedDay = this.day; o.energy -= 0.08;
+            o.gravidBy = partner.id; o.lastBreedDay = this.day; partner.lastBreedDay = this.day; o.energy -= BREEDING.courtshipCost;
           }
           o.targetId = null; this.setState(o, 'wander', 0); o.target = this.randomTarget(o, 40, 120);
         }
@@ -378,7 +378,17 @@ export class Simulation {
     const father = this.get(o.gravidBy);
     o.gravidBy = null;
     if (!father) return;
-    const n = Math.max(1, Math.min(4, 2 + (o.energy > 0.7 ? 1 : 0) + (o.phenotype.size === 'large' ? 1 : 0) - (this.population > this.config.softCap ? 1 : 0)));
+    const B = BREEDING;
+    let clutch = B.baseClutch + (o.energy > B.wellFedEnergy ? B.wellFedBonus : 0) +
+      (o.phenotype.size === 'large' ? B.largeClutchBonus : 0) - (this.population > this.config.softCap ? B.crowdedClutchPenalty : 0);
+    // A mother whose body temperature let her forage more than average this season lays more (brown basks warmer,
+    // large warms slowly, everyone hides in a heatwave). Fractions of an egg are settled by chance.
+    if (B.activityOnClutch > 0) {
+      const rel = Math.min(1.5, Math.max(0.5, this.fitness.reproduction(o.phenotype, this.env.conditionsAt(o.pos.x, o.pos.y))));
+      clutch *= 1 + B.activityOnClutch * (rel - 1);
+      clutch = Math.floor(clutch) + (this.rng.next() < clutch - Math.floor(clutch) ? 1 : 0);
+    }
+    const n = Math.round(Math.max(B.minClutch, Math.min(B.maxClutch, clutch)));
     for (let i = 0; i < n; i++) {
       const { genotype, mutations } = inherit(o.genotype, father.genotype, this.rng, this.config.mutationRate);
       const pos = this.jitter(o.pos, 4);
@@ -388,7 +398,7 @@ export class Simulation {
         motherId: o.id, fatherId: father.id, generation: Math.max(o.generation, father.generation) + 1, energy: 0.7,
       });
       o.offspringIds.push(egg.id); father.offspringIds.push(egg.id);
-      o.energy = Math.max(0.05, o.energy - 0.06);
+      o.energy = Math.max(0.05, o.energy - B.eggCost);
       for (const m of mutations) this.emit({ kind: 'mutation', day: this.day, id: egg.id, locus: m.locus, from: m.from, to: m.to });
     }
   }

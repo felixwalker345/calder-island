@@ -30,6 +30,8 @@ Rules for simulation, genetics, environment and world code: no DOM, no `Math.ran
 
 The game opens on a title screen (a sandbox island plays behind it). **Sandbox** has every tool and no goals. **Survival campaign** has four scenarios in `src/campaign/scenarios.ts`; each opens when the previous one is completed. Balance report for the scenarios with no player help: `BALANCE=1 npx vitest run src/campaign/__tests__/balance.test.ts` (`ONLY=longDry SEEDS=8` to narrow it). In dev builds `window.game` is the running `Game`.
 
+**Environment editor** (sandbox only): every tuning value with a label, range, default, reset and presets. See `src/tuning/README.md`, which also has the calibration report and the reasoning behind the defaults.
+
 ## Saving
 
 One island is kept in localStorage under `island-evolution.save` (the storage keys and the save's `app` id keep the game's old repo name on purpose, so saves made before the rename to Calder Island still load) (campaign leaves stay under `island-evolution.campaign`, separately, so they survive a new run). The game autosaves every 20 seconds while a run is open, when the tab is hidden or closed, on leaving to the menu and when a scenario ends; **Continue** on the title screen restores it paused.

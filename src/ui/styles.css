@@ -604,3 +604,46 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
   .sel-row button { font-size: 11.5px; padding: 5px 2px; flex-direction: column; gap: 2px; }
   .sel-table th { font-size: 10.5px; }
 }
+/* ---------------------------------------------------------------- environment editor (sandbox) */
+#editor { right: 16px; top: 76px; width: 380px; padding: 12px 14px 14px; max-height: calc(100vh - 92px - 200px); display: flex; flex-direction: column; animation: in .2s ease-out; }
+#editor h2 { font: 650 20px/1.1 Fraunces, Georgia, serif; margin: 0; }
+#editor h3 { font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink2); margin: 10px 0 6px; font-weight: 700; }
+.ed-tools { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.ed-tools input[type=search] { flex: 1; min-width: 0; border: 1px solid var(--line); background: #FFFDF6; border-radius: 9px; padding: 7px 10px; font: inherit; font-size: 13px; }
+.ed-check { font-size: 12.5px; color: var(--ink2); white-space: nowrap; display: flex; gap: 4px; align-items: center; }
+.ed-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.ed-tabs button { border: 1px solid var(--line); background: #FFFDF6; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; color: var(--ink2); cursor: pointer; }
+.ed-tabs button.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.ed-tabs em { font-style: normal; margin-left: 5px; background: var(--orange); color: #fff; border-radius: 999px; padding: 0 5px; font-size: 10.5px; }
+.ed-blurb { margin: 8px 0 0; }
+.ed-list { overflow: auto; flex: 1; min-height: 120px; margin: 6px -6px 0 0; padding-right: 6px; border-top: 1px solid #EADFC6; }
+.ed-param { padding: 7px 0 8px; border-bottom: 1px dashed #EADFC6; }
+.ed-param.changed { background: linear-gradient(90deg, rgba(217,119,63,.09), transparent 70%); margin: 0 -6px; padding-left: 6px; padding-right: 6px; border-radius: 6px; }
+.ed-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.ed-label { font-size: 13px; font-weight: 650; }
+.ed-new { font-style: normal; font-weight: 500; color: var(--ink2); font-size: 11.5px; }
+.ed-val { display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+.ed-val input { width: 74px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: #FFFDF6; font: inherit; font-size: 12.5px; padding: 2px 5px; font-variant-numeric: tabular-nums; }
+.ed-val small { color: var(--ink2); font-size: 11px; }
+.ed-param input[type=range] { width: 100%; margin: 4px 0 0; accent-color: var(--teal); }
+.ed-foot { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ed-foot .link { font-size: 11px; color: var(--orange); font-weight: 700; }
+.ed-help { font-size: 11.5px; color: var(--ink2); margin: 3px 0 0; line-height: 1.35; }
+.ed-presets { border-top: 1px solid #EADFC6; margin-top: 8px; padding-top: 8px; }
+.ed-presets summary { cursor: pointer; font-size: 12.5px; font-weight: 700; color: var(--ink2); margin-bottom: 6px; }
+.ed-presets summary em { font-style: normal; margin-left: 6px; background: var(--orange); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }
+#editor > :not(.ed-list) { flex-shrink: 0; }
+.ed-row { display: flex; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.ed-row select, .ed-row input[type=text] { flex: 1; min-width: 120px; border: 1px solid var(--line); background: #FFFDF6; border-radius: 9px; padding: 6px 8px; font: inherit; font-size: 13px; }
+.ed-row .ghost { min-height: 32px; padding: 5px 10px; }
+.ed-note { margin: 2px 0 0; color: var(--teal); }
+@media (max-width: 760px) {
+  #editor { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 62vh; border-radius: 16px 16px 0 0; animation-name: r-up; padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .ed-tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .ed-tabs button { white-space: nowrap; flex-shrink: 0; }
+  #editor .sbhead .meta { display: none; }
+  .ed-blurb { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { #editor { animation: none; } }
+.sb-editor { width: 100%; justify-content: center; margin-top: 10px; }
+.sb-editor em { font-style: normal; background: var(--orange); color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; }

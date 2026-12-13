@@ -76,7 +76,8 @@ export interface HabitatReport extends HabitatState {
   birdPressure: number;
 }
 
-const DEFAULTS: Required<EnvironmentOptions> = {
+/** Options for a new island. Exported so the sandbox editor (src/tuning) can change them. */
+export const DEFAULTS: Required<EnvironmentOptions> = {
   startDay: 0,
   interventionPoints: POINTS.start,
   randomEvents: true,

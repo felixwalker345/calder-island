@@ -20,6 +20,7 @@ import {
   browserStore, captureRun, migrate, readSave, restoreRun, writeSave, type RunState, type SavedView, type SaveStore, type SaveSummary,
 } from '../save';
 import { sound } from '../audio/sound';
+import { TuningController } from '../tuning/controller';
 
 export type Speed = 0 | 1 | 6;
 export const SPEEDS: Speed[] = [0, 1, 6];
@@ -91,6 +92,8 @@ export class Game {
   private saved: SaveSummary | null = null;
   private lastSave = 0;
   private saveWarned = false;
+  /** Sandbox editor values and presets. */
+  readonly tuning = new TuningController(this.store);
 
   constructor(canvas: HTMLCanvasElement, seed = 20261212) {
     this.renderer = new Renderer(canvas);
@@ -127,6 +130,7 @@ export class Game {
   // ------------------------------------------------------------ modes and runs
   /** Fresh simulation, environment and logs; the island view resets. */
   private makeRun(seed: number, scenarioId: ScenarioId | null): [Simulation, IslandEnvironment] {
+    this.tuning.useFor(scenarioId ? 'campaign' : 'sandbox');
     const r = createRun(seed, scenarioId ? scenarioById(scenarioId)! : null);
     const research = new ResearchLog(); research.observe(r.sim);
     this.adopt({ ...r, research });
@@ -188,6 +192,7 @@ export class Game {
     const { run, file } = restored;
     this.adopt(run);
     this.mode = file.mode; this.screen = 'game';
+    this.tuning.useFor(file.mode, run);
     const v = file.view, cam = this.renderer.cam;
     cam.tx = cam.x = v.camera.x; cam.ty = cam.y = v.camera.y;
     this.renderer.zoomTo(v.camera.z * this.renderer.fitZ); cam.z = cam.tz;
@@ -223,6 +228,8 @@ export class Game {
     this.save();
     this.mode = 'sandbox'; this.screen = 'title'; this.makeRun(randomSeed(), null); this.speed = 1; this.progress = loadProgress(); this.refreshSaved(); this.publish();
   }
+  /** The sandbox editor changed a value: the open run already uses it; refresh the interface. */
+  tuningChanged() { this.publish(); }
   /** Tell the campaign the research notes were opened (a scenario objective). */
   researchOpened() { if (this.campaign) { this.campaign.researchOpened(); this.publish(); } }
   /** The extinction summary for this run, built once the skinks are gone. */
