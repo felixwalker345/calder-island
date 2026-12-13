@@ -216,7 +216,7 @@ export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'changingIsland', number: 4, title: 'A Changing Island', tagline: 'Year by year, the island grows warmer and drier.',
     intro: [
-      'Over the next four years Calder Island will slowly warm by about five degrees and lose half of its rain. Wildfires will become more common.',
+      'Over the next four years Calder Island will slowly warm by about six degrees and lose two thirds of its rain. Wildfires will become more common.',
       'Keep the skinks going through the change. Watch which traits rise and fall, and which changes are selection and which are just chance.',
     ],
     concepts: ['Adaptation', 'Natural selection', 'Genetic drift'],
@@ -224,7 +224,7 @@ export const SCENARIOS: ScenarioDef[] = [
     durationDays: 480,
     objectives: [
       surviveUntil(480),
-      endWith(110),
+      endWith(125),
       traitShift('shift', 'start', 0.15, 'See a trait shift 15 points over the four years', 'Selection is slow: it takes generations.'),
       {
         id: 'generations', label: 'Reach generation 3', kind: 'bonus', mode: 'latch',
@@ -239,7 +239,7 @@ export const SCENARIOS: ScenarioDef[] = [
     ],
     daily: a => {
       const k = Math.min(1, a.day / 360);
-      a.env.setClimateBias({ temp: +(5 * k).toFixed(2), rain: +(-0.5 * k).toFixed(3) });
+      a.env.setClimateBias({ temp: +(6 * k).toFixed(2), rain: +(-0.65 * k).toFixed(3) });
     },
     quiz: {
       question: 'Which of these is evidence of natural selection rather than genetic drift?',

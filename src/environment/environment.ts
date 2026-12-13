@@ -197,7 +197,7 @@ export class IslandEnvironment implements EnvironmentModel {
     const habitats = record(LAND, h => {
       const hs = s.habitats[h];
       return {
-        vegetation: hs.vegetation * (1 - 0.85 * hs.burnScar),
+        vegetation: hs.vegetation * (1 - (1 - EVENT_EFFECTS.fireVegetationLeft) * hs.burnScar),
         food: this.meanFood[h],
         groundColour: lerp(hs.groundColour, 0.92, 0.9 * hs.burnScar),
         moisture: hs.moisture,
@@ -232,7 +232,7 @@ export class IslandEnvironment implements EnvironmentModel {
     const p = HABITATS[habitat];
     const inCell = g.habitat[k] !== NO_HABITAT;
     const scar = inCell ? g.scar[k] : 0;
-    const vegetation = hs.vegetation * (1 - 0.85 * scar);
+    const vegetation = hs.vegetation * (1 - (1 - EVENT_EFFECTS.fireVegetationLeft) * scar);
     return {
       habitat,
       temperature: hs.temperature,
@@ -324,7 +324,7 @@ export class IslandEnvironment implements EnvironmentModel {
       groundColour: lerp(hs.groundColour, 0.92, 0.9 * hs.burnScar),
       exposure: p.exposure,
       shelter: clamp01(p.shelter * (0.6 + 0.4 * hs.vegetation / Math.max(0.01, p.maxVegetation)) + this.shelterBonus(habitat)),
-      vegetation: hs.vegetation * (1 - 0.85 * hs.burnScar),
+      vegetation: hs.vegetation * (1 - (1 - EVENT_EFFECTS.fireVegetationLeft) * hs.burnScar),
       food: this.meanFood[habitat],
       complexity: p.complexity,
       moisture: hs.moisture,
@@ -713,7 +713,7 @@ export class IslandEnvironment implements EnvironmentModel {
     let scarChanged = false;
     for (const h of LAND) {
       const hs = s.habitats[h];
-      const fade = ECOLOGY.burnScarFadePerDay * (this.hasIntervention('restoreVegetation', h) ? 3 : 1) * dt;
+      const fade = ECOLOGY.burnScarFadePerDay * (this.hasIntervention('restoreVegetation', h) ? INTERVENTION_EFFECTS.replantGrowthMultiplier : 1) * dt;
       const cells = g.cellsOf[h];
       let sum = 0;
       for (let n = 0; n < cells.length; n++) {
@@ -724,7 +724,7 @@ export class IslandEnvironment implements EnvironmentModel {
           g.scar[k] = scar;
           scarChanged = true;
         }
-        const cap = hs.foodCapacity * (1 - 0.85 * scar);
+        const cap = hs.foodCapacity * (1 - (1 - EVENT_EFFECTS.fireVegetationLeft) * scar);
         const f = g.food[k];
         // below capacity: regrow; above (left-over scattered food, a crash): spoil slowly
         g.food[k] = f < cap ? f + (cap - f) * Math.min(1, hs.foodRegrowth * dt) : f - (f - cap) * Math.min(1, 0.1 * dt);

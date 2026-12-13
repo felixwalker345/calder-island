@@ -45,3 +45,27 @@ Changes:
 Reviewed and kept: life stages and lifespan (maturity 0.75 to 1 year, elders from 3.5, max 5.5: three or four breeding seasons), clutch 2 to 4 with at most two clutches a season, background deaths (about 17% of adults a year before birds, heat and cold; roughly 45% of hatchlings die before maturity), mutation rate 1 in 1,000 (exaggerated on purpose so a class sees new alleles; the editor's help text says so), event rates (a drought about one summer in four, a heatwave or cold snap most years), intervention costs against 60 points a year, and the habitat profiles.
 
 Noted, not changed: the population is held near the crowding level (170) more by the crowding death rate than by food, so starvation is a minor cause of death outside droughts. Lowering `env.foodScale` and raising `sim.softCap` would make food the limit, but it moves every scenario's balance, so it is left as a choice to try in the editor.
+
+## Independent audit (2026-12-13)
+
+A fresh review of every value, run with the audit report:
+
+```
+AUDIT=scenarios [HELP=1] SEEDS=12 npx vitest run src/tuning/__tests__/audit --disableConsoleIntercept
+AUDIT=actions CTX=calm|drought ...   # each action used once against the same seed without it
+AUDIT=genetics ...                    # Mendel, Hardy-Weinberg and drift inside the live simulation
+AUDIT=traits ...                      # which form of each trait is favoured, habitat by habitat
+AUDIT=diag ONLY=longDry ...           # where the skinks are and what favours them, every 30 days
+```
+
+`HELP=1` adds a simple helpful player (irrigates in droughts, replants bare ground, scatters food in the breeding season, never uses a stressor), so a scenario's unaided and helped win rates can be compared.
+
+Changes:
+
+1. **Small skinks now breed younger, as documented** (code fix, no value changed). Breeding also required the adult stage (from day 120), so `LIFE.matureSmall` (90 days) did nothing and both sizes bred from day 120. Size had no maturity trade-off at all. Juveniles past their size's breeding age can now breed.
+2. **`EVENT_EFFECTS.fireVegetationLeft` now does something** (code fix, same 0.15). Burnt ground used a hard-coded 0.85, so the slider was dead.
+3. **Replant speeds burn scars by `replantGrowthMultiplier`** (code fix, same 3) instead of a hard-coded 3.
+4. **The changing island is harder**: warming 5 to 6 °C, rain loss 50% to 65%, finish with 110 to 125 skinks. Unaided wins fell from 10/12 to 5/12 (7/16 in the audit), while the helpful player wins 13/16. Before, help made no difference because 110 was below what the island holds anyway.
+5. `TRAIT_LIFE_HISTORY` no longer lists reserve capacities the simulation never used (large 1.6, long tail 1.15).
+
+Unaided wins out of 12 seeds after the audit: A new beginning 0 (needs the player to inspect skinks), The long dry 6 (12/12 with the helpful player), Bottleneck 10, The changing island 5.

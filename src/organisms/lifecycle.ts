@@ -8,7 +8,7 @@ import type { LifeStage, Organism, Phenotype } from '../simulation/types';
  * (Lampropholis / Oligosoma-like) sped up so a generation takes about 6 minutes at 1x.
  */
 export const LIFE = {
-  /** Real skink eggs take 6 to 10 weeks; 12 game-days is about 5 weeks of the 52-week year scaled to 120 days. */
+  /** 12 game-days is about 5 weeks of a 52-week year scaled to 120 days: the short end for small skinks, whose eggs take roughly 4 to 10 weeks depending on temperature. */
   incubationDays: 12,
   hatchlingUntil: 48,        // 0.4 years
   juvenileUntil: 120,        // 1.0 year

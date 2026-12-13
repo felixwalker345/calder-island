@@ -275,7 +275,8 @@ export class Simulation {
   // ------------------------------------------------------------ behaviour
 
   private canBreed(o: Organism): boolean {
-    return o.alive && isMature(o) && (o.stage === 'adult' || o.stage === 'elder') &&
+    // isMature sets the breeding age by body size (small skinks breed younger), so a juvenile past it can breed.
+    return o.alive && isMature(o) && o.stage !== 'hatchling' &&
       LIFE.breedSeasons.includes(this.season) && o.health > BREEDING.minMateHealth &&
       (o.sex === 'male' || o.lastBreedDay == null || this.day - o.lastBreedDay >= LIFE.clutchIntervalDays);
   }
