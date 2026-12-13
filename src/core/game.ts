@@ -142,6 +142,7 @@ export class Game {
     this.campaignStatus = r.campaign?.status ?? '';
     this.summaryCache = null; this.journalSeen = -1;
     this.renderer.scars = this.env.grid;
+    this.renderer.land.reset(); this.renderer.land.src = this.env;
     this.renderer.storm.reset();
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
     this.prev.clear(); this.renderer.birds.reset(); this.renderer.rigs.clear(); this.lastBirdRisk = -9; this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;

@@ -309,7 +309,7 @@ function TimelineTab({ moments, gens, lastDay, onPick }: { moments: readonly Mom
         <span className="r-now" style={{ left: `${(lastDay / span) * 100}%` }} />
       </div>
     </div>
-    <p className="r-key"><span className="k pin gen" /> generation <span className="k pin event" /> weather or food event <span className="k pin mutation" /> mutation <span className="k pin lost" /> allele lost{moments.some(m => m.kind === 'bottleneck') && <> <span className="k pin bottleneck" /> bottleneck</>}{moments.some(m => m.kind === 'action') && <> <span className="k pin action" /> you helped <span className="k pin action harsh" /> you made it harder</>}</p>
+    <p className="r-key"><span className="k pin gen" /> generation <span className="k pin event" /> weather or food event <span className="k pin mutation" /> mutation <span className="k pin lost" /> allele lost{moments.some(m => m.kind === 'bottleneck') && <> <span className="k pin bottleneck" /> bottleneck</>}{moments.some(m => m.kind === 'action') && <> <span className="k pin action" /> you helped <span className="k pin action harsh" /> you hindered</>}</p>
     <h3>Field notes</h3>
     {list.length === 0 ? <p className="r-empty">Nothing notable yet. Keep watching.</p> : (
       <ol className="r-notes">
