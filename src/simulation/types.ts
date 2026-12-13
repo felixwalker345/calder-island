@@ -178,7 +178,11 @@ export type SimEvent =
   | { kind: 'death'; day: number; id: number; cause: DeathCause }
   | { kind: 'mutation'; day: number; id: number; locus: string; from: string; to: string }
   | { kind: 'env'; day: number; event: EnvEvent }
-  | { kind: 'extinction'; day: number };
+  | { kind: 'extinction'; day: number }
+  /** A random catastrophe (the campaign cyclone): emitted after its deaths, with the hatched count before and after. */
+  | { kind: 'catastrophe'; day: number; cause: CatastropheCause; before: number; survivors: number };
+
+export type CatastropheCause = 'cyclone';
 
 export interface DailyStats {
   day: number;

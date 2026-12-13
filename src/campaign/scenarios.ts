@@ -5,6 +5,9 @@
  */
 import type { ObjectiveDef, PopulationReading, ScenarioContext, ScenarioDef } from './types';
 
+/** Scenario 3's cyclone: the warning and the strike day. The renderer reads these to show the storm coming in. */
+export const CYCLONE = { warnDay: 8, strikeDay: 23 } as const;
+
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -189,10 +192,10 @@ export const SCENARIOS: ScenarioDef[] = [
     ],
     script: [
       { day: 0, run: a => a.mark('start') },
-      { day: 8, run: a => a.announce('Cyclone warning', 'A cyclone will reach the island in about two weeks. Nothing can stop it.') },
+      { day: CYCLONE.warnDay, run: a => a.announce('Cyclone warning', 'A cyclone will reach the island in about two weeks. Nothing can stop it.') },
       { day: 22, run: a => { a.mark('before'); a.env.triggerEvent('heavyRain', a.sim.rng, { severity: 0.9, durationDays: 4 }); } },
       {
-        day: 23, run: a => {
+        day: CYCLONE.strikeDay, run: a => {
           const before = a.now.population;
           a.sim.cull(12);
           a.announce('The cyclone strikes', `Wind and floodwater sweep the island. Only 12 of ${before} skinks survived, chosen by chance alone.`);

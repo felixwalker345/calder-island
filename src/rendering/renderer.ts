@@ -10,6 +10,7 @@ import { makeTreeSprite, spriteLevel, type Sprite } from './sprites';
 import { SkinkRig, drawEgg } from './skinkRig';
 import { INK, mulberry } from './color';
 import { bakeHabitatMask, type HabitatMask } from './habitatMask';
+import { StormFx, SWEEP_SECONDS } from './storm';
 
 const TARGETS = ['woodland', 'grassland', 'uplands', 'wetland'] as const;
 type TargetHabitat = typeof TARGETS[number];
@@ -45,6 +46,8 @@ export class Renderer {
   selectedId: number | null = null;
   follow = false;
   rigs = new Map<number, SkinkRig>();
+  /** The campaign cyclone (brewing at sea, the strike and its aftermath). */
+  readonly storm: StormFx;
   /** Set while the player is choosing a habitat for an intervention. */
   target: string | null = null;
   hoverHabitat: string | null = null;
@@ -89,6 +92,7 @@ export class Renderer {
     this.terrain = bakeTerrain(this.isl, scale);
     this.sprites = [0, 1, 2, 3, 4].map(makeTreeSprite);
     this.coast = makeCoastTable(this.isl);
+    this.storm = new StormFx(this.isl);
     this.setupAmbient();
     this.resize();
   }
@@ -124,7 +128,7 @@ export class Renderer {
   zoomTo(z: number) { this.cam.tz = clamp(z, this.fitZ * 0.85, this.fitZ * 4.2); }
   pick(sx: number, sy: number): number | null {
     const w = this.toWorld(sx, sy); let best: number | null = null;
-    for (const r of this.rigs.values()) if (!r.dead && r.hits(w.x, w.y, 8 / this.cam.z)) best = r.id;
+    for (const r of this.rigs.values()) if (!r.dead && !r.sweep && r.hits(w.x, w.y, 8 / this.cam.z)) best = r.id;
     return best;
   }
 
@@ -203,7 +207,8 @@ export class Renderer {
     gg.putImageData(im, 0, 0); this.grain = this.g.createPattern(c, 'repeat');
   }
 
-  private wind(x: number, y: number, t: number) { return Math.sin(t * 1.7 + x * 0.012 + y * 0.006) * 0.32 + Math.sin(t * 0.6 + x * 0.003) * 0.22 + this.rain * 0.35 * Math.sin(t * 3.1 + x * 0.02); }
+  private gust = 0;
+  private wind(x: number, y: number, t: number) { return Math.sin(t * 1.7 + x * 0.012 + y * 0.006) * 0.32 + Math.sin(t * 0.6 + x * 0.003) * 0.22 + this.rain * 0.35 * Math.sin(t * 3.1 + x * 0.02) - (this.gust ? this.gust * (0.8 + 0.4 * Math.sin(t * 5.3 + x * 0.03)) : 0); }
 
   // ------------------------------------------------------------ rigs
 
@@ -220,12 +225,40 @@ export class Renderer {
       r.sync(o); r.update(p.x, p.y, dt, anim);
       if (o.state === 'eat' && anim > 0 && Math.random() < anim * 3) { const h = r.pts[0]; this.bits.push({ x: h.x, y: h.y, vx: (Math.random() - 0.5) * 12, vy: -Math.random() * 10, life: 0.6, c: '120,160,70' }); }
     }
+    const now = performance.now() / 1000;
     for (const [id, r] of this.rigs) {
       if (seen.has(id)) continue;
+      if (r.sweep) {
+        // killed by the cyclone: stands as it was until the front arrives, then is carried off
+        if (now < r.sweep.at) continue;
+        if (!r.dead) { r.dead = true; r.fade = 1; this.splash(r.centre.x, r.centre.y); }
+        r.fade = 1 - (now - r.sweep.at) / SWEEP_SECONDS;
+        if (r.fade <= 0) { this.rigs.delete(id); this.prevStage.delete(id); }
+        continue;
+      }
       if (!r.dead) { r.dead = true; r.fade = 1; }
       r.fade -= dt / 3;
       if (r.fade <= 0) { this.rigs.delete(id); this.prevStage.delete(id); }
     }
+  }
+  /**
+   * The cyclone struck: these skinks died. They are swept away as the storm front reaches them;
+   * the rest are survivors and get ringed once it has passed.
+   */
+  catastrophe(killed: readonly number[], before: number, survivors: number): void {
+    const t = performance.now() / 1000, dead = new Set(killed);
+    const alive: number[] = [];
+    for (const r of this.rigs.values()) if (!dead.has(r.id) && !r.dead) alive.push(r.id);
+    this.storm.strike(t, before, survivors, alive);
+    for (const id of killed) {
+      const r = this.rigs.get(id); if (!r) continue;
+      r.dead = false; r.fade = 1; r.sweep = { at: this.storm.frontReaches(r.centre.x) + Math.random() * 0.15 };
+    }
+    // pull back to the whole island so the sweep can be seen, unless the player is following a skink
+    if (!this.follow) { this.cam.tz = this.fitZ; this.cam.tx = 800; this.cam.ty = 500; }
+  }
+  private splash(x: number, y: number) {
+    for (let i = 0; i < 9; i++) this.bits.push({ x, y, vx: -40 - Math.random() * 60, vy: -Math.random() * 30, life: 0.7, c: '225,238,240', size: 2.2, grav: 40, shape: 'drop' });
   }
   private hatchBurst(x: number, y: number) { for (let i = 0; i < 6; i++) this.bits.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -Math.random() * 20, life: 0.8, c: '243,233,210' }); }
 
@@ -241,7 +274,9 @@ export class Renderer {
     if (!this.follow) { cam.tx = clamp(cam.tx, 150, 1450); cam.ty = clamp(cam.ty, 90, 910); }
     // settle exactly once the ease is sub-pixel, so the cached ground can be reused
     if (Math.abs(cam.tz - cam.z) < cam.z * 2e-4 && Math.abs(cam.tx - cam.x) * cam.z < 0.02 && Math.abs(cam.ty - cam.y) * cam.z < 0.02) { cam.z = cam.tz; cam.x = cam.tx; cam.y = cam.ty; }
-    this.rain += ((snap.env.raining ? 1 : 0) - this.rain) * Math.min(1, dt * 1.2);
+    const stormOn = this.storm.active(t);
+    this.gust = stormOn ? this.storm.gust(t) : 0;
+    this.rain += (Math.max(snap.env.raining ? 1 : 0, stormOn ? this.storm.rain(t) : 0) - this.rain) * Math.min(1, dt * 1.2);
 
     const { cw, ch, dpr } = this; const z = cam.z, px = z * dpr;
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.groundLayer(), 0, 0);
@@ -256,6 +291,7 @@ export class Renderer {
     if (this.fire) this.fire.k += ((fe ? 1 : 0) - this.fire.k) * Math.min(1, dt * 0.5);
     for (const k in ATMO) { const e = live.find(x => x.kind === k); const want = e ? ATMO_MAX[k] * (0.6 + 0.4 * e.severity) : 0; this.atmo[k] = (this.atmo[k] ?? 0) + (want - (this.atmo[k] ?? 0)) * Math.min(1, dt * 0.7); }
     this.drawFireGround(g, t);
+    if (stormOn) this.storm.drawGround(g, t);
 
     // sea marks and glints
     g.lineCap = 'round'; g.lineWidth = 1.5;
@@ -325,12 +361,24 @@ export class Renderer {
         const sw = Math.sin(t * 0.9 + tr.phase) * 0.018 * (1 + this.rain * 1.5) + this.wind(tr.x, tr.y, t) * 0.01;
         const cs = Math.cos(sw) * tr.scale, sn = Math.sin(sw) * tr.scale;
         g.transform(cs, sn, -sn, cs, tr.x, tr.y); g.drawImage(spriteLevel(sp, px * tr.scale), -sp.ox, -sp.oy, sp.w, sp.h); g.setTransform(base);
-      } else { const r = o as SkinkRig; r.draw(g, t, px, r.id === this.selectedId); }
+      } else {
+        const r = o as SkinkRig;
+        if (r.sweep && r.dead) {
+          // tumbling away downwind on the storm
+          const k = 1 - Math.max(0, r.fade), c = r.centre;
+          g.translate(c.x - 150 * k * k - 20 * k, c.y - 26 * Math.sin(k * Math.PI)); g.rotate(-k * 5); g.translate(-c.x, -c.y);
+          r.draw(g, t, px, false); g.setTransform(base);
+        } else {
+          if (this.storm.survivorIds.has(r.id) && this.storm.ringsShowing(t)) this.storm.drawSurvivor(g, t, r.centre.x, r.centre.y, Math.max(8, r.R * 1.4));
+          r.draw(g, t, px, r.id === this.selectedId);
+        }
+      }
     }
     // particles
     this.drawBits(g, t, dt);
     this.drawFireAir(g, t, dt, !!fe);
     this.drawTargetEdges(g, t);
+    if (stormOn) this.storm.drawAir(g, t, dt, v);
     // butterflies
     for (const b of this.flies) {
       b.ph += dt * 14; b.vx += (Math.random() - 0.5) * 80 * dt; b.vy += (Math.random() - 0.5) * 80 * dt; b.vx *= 0.98; b.vy *= 0.98;
@@ -368,6 +416,7 @@ export class Renderer {
     }
     // light, season grade, vignette, rain, paper grain
     for (const k in this.atmo) { const a = this.atmo[k]; if (a > 0.004) { g.fillStyle = `rgba(${ATMO[k]},${a})`; g.fillRect(0, 0, cw, ch); } }
+    if (stormOn) this.storm.drawScreen(g, t, cw, ch, this.panelTop, this.panelLeft);
     g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.gradeLayer(snap.env.season), 0, 0); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.rain > 0.01) {
       g.fillStyle = `rgba(50,70,90,${0.2 * this.rain})`; g.fillRect(0, 0, cw, ch); g.strokeStyle = `rgba(215,230,240,${0.45 * this.rain})`; g.lineWidth = 1; g.beginPath();

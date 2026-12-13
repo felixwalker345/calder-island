@@ -47,7 +47,7 @@ export interface GenerationRow {
   p: LocusRecord<number>;
 }
 
-export type MomentKind = 'event' | 'mutation' | 'generation' | 'lost' | 'extinction';
+export type MomentKind = 'event' | 'mutation' | 'generation' | 'lost' | 'extinction' | 'bottleneck';
 export interface Moment {
   day: number;
   kind: MomentKind;
@@ -102,6 +102,8 @@ export class ResearchLog {
   private genDom: { dom: LocusRecord<number>; n: number }[] = [];
   private lostAnnounced = new Set<string>();
   private maxGen = 0;
+  /** A crash waiting for the next daily sample, to add the diversity after it. Not saved: losing it only shortens the note. */
+  private pendingCrash: { moment: Moment; heBefore: number } | null = null;
   private listeners = new Set<() => void>();
 
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
@@ -157,6 +159,14 @@ export class ResearchLog {
         day: e.day, kind: 'mutation', title: `Mutation: ${e.from} to ${e.to}`,
         detail: `An egg${parent?.motherId != null ? ` of skink No. ${parent.motherId}` : ''} carries a new ${e.to} allele (${LOCUS_INFO[e.locus as Locus]?.gene.toLowerCase() ?? e.locus} gene).`,
       });
+    } else if (e.kind === 'catastrophe') {
+      const heBefore = this.latest?.he ?? 0;
+      const moment: Moment = {
+        day: e.day, kind: 'bottleneck', title: `Cyclone: ${e.before} skinks down to ${e.survivors}`,
+        detail: `Only ${e.survivors} of ${e.before} hatched skinks survived, picked by chance rather than by their traits.`,
+      };
+      this.moments.push(moment);
+      this.pendingCrash = { moment, heBefore };
     } else if (e.kind === 'extinction') {
       this.moments.push({ day: e.day, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Wren Island died.' });
     }
@@ -186,6 +196,10 @@ export class ResearchLog {
       he: s.meanExpectedHeterozygosity, ho: s.meanObservedHeterozygosity, distinct: s.distinctGenotypes,
     });
     this.journal.onDay(this.days[this.days.length - 1], this.days, sim);
+    if (this.pendingCrash) {
+      const { moment, heBefore } = this.pendingCrash; this.pendingCrash = null;
+      moment.detail += ` Genetic diversity went from ${heBefore.toFixed(2)} to ${s.meanExpectedHeterozygosity.toFixed(2)}, with ${s.distinctGenotypes} of 27 genotype combinations left.`;
+    }
 
     if (gen > this.maxGen) {
       for (let g = this.maxGen + 1; g <= gen; g++) this.moments.push({ day, kind: 'generation', title: `Generation ${g}`, detail: `The first skink of generation ${g} has hatched.` });
