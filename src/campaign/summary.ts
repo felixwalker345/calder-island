@@ -37,8 +37,9 @@ const EVENT_LABEL: Record<EnvEventKind, string> = {
 
 const CAUSE: Record<DeathCause, { title: string; detail: string }> = {
   starvation: { title: 'Hunger', detail: 'Skinks could not find enough insects to eat.' },
-  exposure: { title: 'Exposure and predators', detail: 'Birds of prey, heat, cold and accidents took skinks in open, unsheltered ground.' },
+  exposure: { title: 'Accidents and disease', detail: 'Everyday dangers that strike skinks whatever their traits, more often when they are crowded or weak.' },
   predation: { title: 'Birds of prey', detail: 'Skinks that stood out against the ground were easier to spot.' },
+  fire: { title: 'Wildfire', detail: 'Fire swept through; long-tailed skinks climbed clear more often.' },
   cold: { title: 'Cold', detail: 'Cold weather slowed and killed skinks without shelter.' },
   heat: { title: 'Heat', detail: 'Hot, exposed ground overheated skinks.' },
   oldAge: { title: 'Old age', detail: 'Older skinks died and too few young hatched to replace them.' },
@@ -119,7 +120,7 @@ export function buildSummary(days: readonly DayLike[], log: Pick<RunLog, 'deaths
         if (meanRain < CLIMATE.meanRain * 0.7) detail += ` Rain averaged ${meanRain.toFixed(1)} mm a day while numbers fell, well below the normal ${CLIMATE.meanRain.toFixed(1)}, so less grew.`;
         if (dry.length) detail += ` A ${[...new Set(dry)].join(' and ')} cut the food supply.`;
       }
-      if (cause === 'exposure' && (meanTemp > CLIMATE.meanTemp + 3 || meanTemp < CLIMATE.meanTemp - 3)) detail += ` It averaged ${meanTemp.toFixed(0)} °C, ${meanTemp > CLIMATE.meanTemp ? 'hotter' : 'colder'} than usual.`;
+      if ((cause === 'heat' || cause === 'cold') && (meanTemp > CLIMATE.meanTemp + 3 || meanTemp < CLIMATE.meanTemp - 3)) detail += ` It averaged ${meanTemp.toFixed(0)} °C, ${meanTemp > CLIMATE.meanTemp ? 'hotter' : 'colder'} than usual.`;
       return { title: c.title, detail, share: (n ?? 0) / total };
     });
   const evNames = during.filter(e => e.kind !== 'foodBoom').map(e => `${EVENT_LABEL[e.kind].toLowerCase()} (from day ${Math.round(e.startDay)})`);

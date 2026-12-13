@@ -489,5 +489,5 @@ function makeFpsMeter() {
 const randomSeed = () => (Math.random() * 1e9) | 0;
 
 export const CAUSE: Record<string, string> = {
-  starvation: 'starvation', oldAge: 'old age', exposure: 'exposure and accidents', predation: 'a bird of prey', cold: 'cold', heat: 'heat', eggFailed: 'the egg failed', event: 'a natural disaster',
+  starvation: 'starvation', oldAge: 'old age', exposure: 'accident or disease', predation: 'a bird of prey', cold: 'cold', heat: 'heat', fire: 'wildfire', eggFailed: 'the egg failed', event: 'a natural disaster',
 };
