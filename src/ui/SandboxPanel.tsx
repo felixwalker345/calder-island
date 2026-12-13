@@ -7,7 +7,7 @@ const signed = (v: number, d = 0) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math
  * Sandbox-only tools: dial the island's climate and set off events on demand.
  * Hidden in campaign mode.
  */
-export function SandboxPanel({ game, ui, onClose }: { game: Game; ui: UiState; onClose: () => void }) {
+export function SandboxPanel({ game, ui, onClose, onEditor }: { game: Game; ui: UiState; onClose: () => void; onEditor: () => void }) {
   const c = ui.controls, b = c.bias, L = c.biasLimits;
   const neutral = b.temp === 0 && b.rain === 0;
   return (
@@ -16,6 +16,9 @@ export function SandboxPanel({ game, ui, onClose }: { game: Game; ui: UiState; o
         <div><h2>Sandbox</h2><p className="meta">Change the climate and set off events. Watch who survives.</p></div>
         <button className="x" aria-label="Close sandbox controls" title="Close" onClick={onClose}><Icon.close /></button>
       </div>
+      <button className="ghost sb-editor" onClick={onEditor} title="Change any number behind the island: breeding, selection, habitats, weather, events and actions">
+        {Icon.sliders()}Open the environment editor{game.tuning.changedCount > 0 && <em>{game.tuning.changedCount} changed</em>}
+      </button>
 
       <section aria-label="Climate">
         <h3>Climate</h3>
@@ -54,6 +57,7 @@ export function SandboxPanel({ game, ui, onClose }: { game: Game; ui: UiState; o
       <section aria-label="Points">
         <button className="ghost" disabled={c.points >= c.pointsMax} onClick={() => game.refillPoints()}>{Icon.refill()}Refill intervention points</button>
       </section>
+
     </div>
   );
 }

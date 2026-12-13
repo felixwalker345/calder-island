@@ -82,9 +82,15 @@ export const ECOLOGY = {
 export const SELECTION = {
   /** Bird hazard per day in fully exposed ground for a skink of average match. */
   predationBase: 0.0015,
-  /** Camouflage factor = min + span * |skin tone - ground tone|. */
+  /**
+   * Camouflage factor = min + span * |skin tone - ground tone|.
+   * Calibrated 2026-12-13 from 1.9 to 2.4: a skink on the wrong ground is now
+   * about 3.5x as likely to be taken as one that matches (field studies of
+   * mismatched lizards and painted models typically find 2x to 4x more attacks).
+   * Colour change becomes visible within a scenario without swamping drift.
+   */
   camouflageMin: 0.35,
-  camouflageSpan: 1.9,
+  camouflageSpan: 2.4,
   /** Skin tone the birds see (0 = green, 1 = brown). */
   skinTone: { green: 0.12, brown: 0.82 },
   /** Tail: hazard swing between open (complexity 0) and complex (1) ground. */
@@ -113,12 +119,13 @@ export const SELECTION = {
 
 /**
  * Intrinsic effects of each trait that do not depend on the environment.
- * The organism and life-cycle code applies these. Listed here so every
- * trade-off sits in one place.
+ * A summary for reading only: the simulation applies these through LIFE,
+ * BREEDING and PHYSIOLOGY in src/organisms/lifecycle.ts (largeMetabolism 1.45,
+ * largeClutchBonus, matureLarge), which the sandbox editor can change.
  */
 export const TRAIT_LIFE_HISTORY = {
   size: {
-    large: { foodNeed: 1.5, reserveCapacity: 1.6, clutchBonusWhenFed: 1, maturityYears: 1.0 },
+    large: { foodNeed: 1.45, reserveCapacity: 1.6, clutchBonusWhenFed: 1, maturityYears: 1.0 },
     small: { foodNeed: 1.0, reserveCapacity: 1.0, clutchBonusWhenFed: 0, maturityYears: 0.75 },
   },
   tail: {
