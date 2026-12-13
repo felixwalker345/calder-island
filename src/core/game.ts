@@ -13,7 +13,7 @@ import { getIsland } from '../world/island';
 import { habitatBirdRisk } from '../rendering/birdRisk';
 import { ResearchLog } from '../research/log';
 import {
-  buildSummary, createRun, isUnlocked, loadProgress, recordResult, scenarioById, SCENARIOS,
+  buildSummary, createRun, CYCLONE, isUnlocked, loadProgress, recordResult, scenarioById, SCENARIOS,
   type CampaignProgress, type CampaignRun, type CampaignView, type EndSummary, type RunLog, type ScenarioId,
 } from '../campaign';
 import {
@@ -139,6 +139,7 @@ export class Game {
     this.campaignStatus = r.campaign?.status ?? '';
     this.summaryCache = null; this.journalSeen = -1;
     this.renderer.scars = this.env.grid;
+    this.renderer.storm.reset();
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
     this.prev.clear(); this.renderer.birds.reset(); this.renderer.rigs.clear(); this.lastBirdRisk = -9; this.toasts = []; this.seenEvents = r.sim.eventCount; this.firstHatchShown = false; this.acc = 0;
     this.renderer.selectedId = null; this.renderer.follow = false;
@@ -316,6 +317,13 @@ export class Game {
     this.publish();
   }
 
+  /** 0..1 through scenario 3's cyclone warning (the storm is drawn approaching at sea); 0 otherwise. */
+  private cycloneComing(): number {
+    const c = this.campaign; if (!c || c.def.id !== 'bottleneck' || c.status !== 'playing') return 0;
+    const d = this.sim.day;
+    return d >= CYCLONE.warnDay && d < CYCLONE.strikeDay ? (d - CYCLONE.warnDay) / (CYCLONE.strikeDay - CYCLONE.warnDay) : 0;
+  }
+
   private lastBirdRisk = -9;
   /** How many birds to paint over each habitat, from the skinks living there now (visual only). */
   private updateBirdRisk() {
@@ -328,7 +336,10 @@ export class Game {
     const s = this.sim, fresh = s.eventCount - this.seenEvents; this.seenEvents = s.eventCount;
     if (fresh <= 0) return;
     const list: SimEvent[] = s.events.slice(-Math.min(fresh, s.events.length));
+    const swept: number[] = [];
     for (const e of list) {
+      if (e.kind === 'death' && e.cause === 'event') swept.push(e.id);
+      if (e.kind === 'catastrophe') { this.renderer.catastrophe(swept, e.before, e.survivors); sound.cue('event'); swept.length = 0; }
       if (e.kind === 'death' && e.cause === 'predation') this.renderer.predation(e.id);
       if (e.kind === 'birth' && !this.firstHatchShown) { this.firstHatchShown = true; this.toast('The first eggs have hatched. Click a hatchling to see what it inherited.', 'info'); }
       else if (e.kind === 'mutation') { sound.cue('mutation'); this.toast(`New variation: an egg of skink No. ${String(s.get(e.id)?.motherId ?? '?')} carries a mutation, ${e.from} to ${e.to}`, 'info'); }
@@ -355,6 +366,7 @@ export class Game {
       if (steps > 0) this.research.observe(this.sim);
       const a = Math.min(1, this.acc / TICK_SECONDS);
       const pos = (o: Organism) => { const p = this.prev.get(o.id); return p ? { x: p.x + (o.pos.x - p.x) * a, y: p.y + (o.pos.y - p.y) * a } : o.pos; };
+      this.renderer.storm.brewing = this.cycloneComing();
       this.renderer.syncRigs(this.sim.organisms, pos, dt, this.speed > 0 ? dt : 0);
       this.renderer.render(this.sim.snapshot(), now, dt);
       const sel = this.renderer.selectedId != null ? this.renderer.rigs.get(this.renderer.selectedId) : undefined;

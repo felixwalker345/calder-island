@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SCENARIOS, scenarioById } from '../scenarios';
+import { CYCLONE, SCENARIOS, scenarioById } from '../scenarios';
+import { ResearchLog } from '../../research/log';
 import { createRun, stepDays } from '../setup';
 import { isUnlocked, loadProgress, recordResult, type KeyValueStore } from '../progress';
 import { readPopulation } from '../campaign';
@@ -86,6 +87,22 @@ describe('campaign run', () => {
     const after = readPopulation(r.sim).population;
     expect(after).toBeLessThanOrEqual(12 + 3); // eggs that survived may have hatched since
     expect(r.log.scripted.map(s => s.title)).toContain('The cyclone strikes');
+  });
+
+  it('the cyclone tells the renderer and the research timeline what happened', () => {
+    const r = createRun(6, scenarioById('bottleneck')!);
+    r.campaign!.begin();
+    const research = new ResearchLog();
+    for (let d = 0; d < 25; d++) { stepDays(r, 1); research.observe(r.sim); }
+    const ev = r.sim.events.find(e => e.kind === 'catastrophe');
+    expect(ev).toMatchObject({ kind: 'catastrophe', cause: 'cyclone', survivors: 12 });
+    expect(Math.floor(ev!.day)).toBe(CYCLONE.strikeDay);
+    // the cyclone's deaths come before it, so the renderer knows whom to sweep away
+    const i = r.sim.events.indexOf(ev!);
+    expect(r.sim.events.slice(0, i).filter(e => e.kind === 'death' && e.cause === 'event').length).toBeGreaterThan(0);
+    const m = research.moments.find(x => x.kind === 'bottleneck')!;
+    expect(m.title).toMatch(/down to 12$/);
+    expect(m.detail).toMatch(/Genetic diversity went from 0\.\d\d to 0\.\d\d/);
   });
 
   it('a changing island warms gradually', () => {

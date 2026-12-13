@@ -33,6 +33,8 @@ export class SkinkRig {
   /** 1 while alive; counts down to 0 after death. */
   fade = 1;
   dead = false;
+  /** Set when the cyclone killed this skink: the real time the storm front reaches it and carries it off. */
+  sweep: { at: number } | null = null;
   /** A bird is stooping on this skink: hold the fade until it is taken (see birds.ts). */
   prey = false;
   /** In a bird's talons: drawn by the bird, not on the ground. */

@@ -9,7 +9,7 @@ import { getIsland } from '../world/island';
 import { StubEnvironment } from './envStub';
 import { dominantFrequencies, inherit, phenotypeOf, randomFounder } from './geneticsAdapter';
 import type {
-  DailyStats, DeathCause, EnvironmentModel, Genotype, HabitatConditions, Organism, Season, Sex, SimCommand, SimConfig, SimEvent, SimSnapshot, Vec2,
+  CatastropheCause, DailyStats, DeathCause, EnvironmentModel, Genotype, HabitatConditions, Organism, Season, Sex, SimCommand, SimConfig, SimEvent, SimSnapshot, Vec2,
 } from './types';
 import { DAYS_PER_SEASON, TICKS_PER_DAY } from './types';
 
@@ -160,7 +160,7 @@ export class Simulation {
    * Keeps `survivors` hatched skinks, chosen by lottery, plus a share of eggs; returns how many died.
    * Random survival is the point: what is left is a chance sample of the gene pool.
    */
-  cull(survivors: number, eggSurvival = 0.15): number {
+  cull(survivors: number, eggSurvival = 0.15, cause: CatastropheCause = 'cyclone'): number {
     const hatched = this.organisms.filter(o => o.alive && o.stage !== 'egg');
     // keep both sexes when possible so the island is not doomed by the lottery alone
     const order = hatched.map(o => ({ o, k: this.rng.next() })).sort((a, b) => a.k - b.k).map(x => x.o);
@@ -175,6 +175,8 @@ export class Simulation {
       if (!keep.has(o)) { this.die(o, 'event'); killed++; }
     }
     this.organisms = this.organisms.filter(o => o.alive);
+    // after the deaths, so readers see who died before they hear what happened (draws no random numbers)
+    this.emit({ kind: 'catastrophe', day: this.day, cause, before: hatched.length, survivors: hatched.length - killed });
     return killed;
   }
 

@@ -60,8 +60,8 @@ export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog;
     return thin(all.filter(d => d.day >= from));
   }, [all.length, range, lastDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const lo = days[0]?.day ?? 0, hi = days[days.length - 1]?.day ?? 0;
-  const markers: Marker[] = log.moments.filter(m => (m.kind === 'event' || m.kind === 'generation') && m.day >= lo && m.day <= hi)
-    .map(m => ({ x: m.day, kind: m.kind === 'event' ? 'env' : 'gen', title: m.title }));
+  const markers: Marker[] = log.moments.filter(m => (m.kind === 'event' || m.kind === 'generation' || m.kind === 'bottleneck') && m.day >= lo && m.day <= hi)
+    .map(m => ({ x: m.day, kind: m.kind === 'event' ? 'env' : m.kind === 'bottleneck' ? 'crash' : 'gen', title: m.title }));
   const showEvidence = (l: EvidenceLink) => {
     setRange('all'); setTab(l.tab);
     if (l.locus) setLocus(l.locus);
@@ -138,7 +138,7 @@ function PopulationTab({ days, common, all }: { days: readonly DaySample[]; comm
     <p className="r-read"><b>{last.population}</b> skinks alive{last.eggs ? <>, <b>{last.eggs}</b> eggs waiting to hatch</> : null}. The biggest the population has been is <b>{peak.population}</b>, in year {yearOf(peak.day)}.</p>
     <h3>Population size</h3>
     <TimeChart {...common} data={days} series={series} yFormat={v => String(Math.round(v))} ariaLabel={`Population over time, now ${last.population}`} />
-    <MarkerKey />
+    <MarkerKey crash={common.markers?.some(m => m.kind === 'crash')} />
     <h3>Hatched and died, per {bin === 10 ? '10 days' : 'season'}</h3>
     <BirthDeathBars bins={bins.filter(Boolean)} binLabel={bin === 10 ? '10 days' : 'Season'} xFormat={readDay} ariaLabel="Births above the line and deaths below it over time" />
     <Explain>
@@ -148,8 +148,8 @@ function PopulationTab({ days, common, all }: { days: readonly DaySample[]; comm
   </>;
 }
 
-function MarkerKey() {
-  return <p className="r-key"><span className="k gen" /> new generation <span className="k env" /> weather or food event</p>;
+function MarkerKey({ crash }: { crash?: boolean }) {
+  return <p className="r-key"><span className="k gen" /> new generation <span className="k env" /> weather or food event{crash && <> <span className="k crash" /> cyclone</>}</p>;
 }
 
 // ------------------------------------------------------------------ alleles
@@ -184,7 +184,7 @@ function AllelesTab({ days, common, locus, gens }: { days: readonly DaySample[];
             xTicks={(a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i).filter((_, i, arr) => arr.length <= 12 || i % Math.ceil(arr.length / 10) === 0)}
             xFormat={v => (v === 0 ? 'Founders' : `Gen ${v}`)} xReadout={v => (v === 0 ? 'Founders' : `Generation ${v}, ${g.find(r => r.generation === v)?.count ?? 0} skinks`)}
             hoverX={common.hoverX} onHoverX={common.onHoverX} reference={{ y: 0.5, label: '' }} ariaLabel={`Frequency of ${locus} in each generation`} />}
-    {by === 'day' ? <MarkerKey /> : g.length >= 2 && <p className="r-key">Each point is every skink that hatched into that generation. {locus} went from {pct(g0!)} in the founders to {pct(gn!)} in generation {g[g.length - 1].generation}.</p>}
+    {by === 'day' ? <MarkerKey crash={common.markers?.some(m => m.kind === 'crash')} /> : g.length >= 2 && <p className="r-key">Each point is every skink that hatched into that generation. {locus} went from {pct(g0!)} in the founders to {pct(gn!)} in generation {g[g.length - 1].generation}.</p>}
     <Explain>
       <p>Every skink carries two copies of the {info.gene.toLowerCase()} gene, one from each parent. The versions of a gene are called <b>alleles</b>. Here they are <b>{locus}</b> ({info.dominant}) and <b>{rec}</b> ({info.recessive}).</p>
       <p>The <b>allele frequency</b> is the share of all those copies on the island that are one version. The two lines always add up to 100%.</p>
@@ -273,7 +273,7 @@ function DiversityTab({ days, common, last, moments }: { days: readonly DaySampl
     </div>
     <h3>Heterozygosity</h3>
     <TimeChart {...common} data={days} series={series} yMax={0.6} yTicks={[0, 0.1, 0.2, 0.3, 0.4, 0.5]} yFormat={v => v.toFixed(2)} endLabels reference={{ y: 0.5, label: '' }} ariaLabel={`Genetic diversity over time, now ${last.he.toFixed(2)}`} />
-    <MarkerKey />
+    <MarkerKey crash={common.markers?.some(m => m.kind === 'crash')} />
     {lost.length > 0 && <p className="r-key">Lost so far: {lost.map(m => m.title.replace('Allele ', '').replace(' lost', '')).join(', ')} (year {lost.map(m => yearOf(m.day)).join(', ')}).</p>}
     <Explain>
       <p><b>Genetic diversity</b> is how much variety there is in the population's genes. It is the raw material evolution works with: if a new danger arrives, a varied population is more likely to include some skinks that cope.</p>
@@ -284,7 +284,7 @@ function DiversityTab({ days, common, last, moments }: { days: readonly DaySampl
 }
 
 // ------------------------------------------------------------------ timeline
-const KIND_LABEL: Record<string, string> = { event: 'Event', mutation: 'Mutation', generation: 'Generation', lost: 'Allele lost', extinction: 'Extinction' };
+const KIND_LABEL: Record<string, string> = { event: 'Event', mutation: 'Mutation', generation: 'Generation', lost: 'Allele lost', extinction: 'Extinction', bottleneck: 'Bottleneck' };
 function TimelineTab({ moments, gens, lastDay, onPick }: { moments: readonly Moment[]; gens: readonly GenerationRow[]; lastDay: number; onPick: (day: number) => void }) {
   const span = Math.max(lastDay, DAYS_PER_YEAR);
   const years = Array.from({ length: Math.floor(span / DAYS_PER_YEAR) + 1 }, (_, i) => i * DAYS_PER_YEAR);
@@ -301,7 +301,7 @@ function TimelineTab({ moments, gens, lastDay, onPick }: { moments: readonly Mom
         <span className="r-now" style={{ left: `${(lastDay / span) * 100}%` }} />
       </div>
     </div>
-    <p className="r-key"><span className="k pin gen" /> generation <span className="k pin event" /> weather or food event <span className="k pin mutation" /> mutation <span className="k pin lost" /> allele lost</p>
+    <p className="r-key"><span className="k pin gen" /> generation <span className="k pin event" /> weather or food event <span className="k pin mutation" /> mutation <span className="k pin lost" /> allele lost{moments.some(m => m.kind === 'bottleneck') && <> <span className="k pin bottleneck" /> bottleneck</>}</p>
     <h3>Field notes</h3>
     {list.length === 0 ? <p className="r-empty">Nothing notable yet. Keep watching.</p> : (
       <ol className="r-notes">
