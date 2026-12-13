@@ -26,7 +26,7 @@ type Side = 'help' | 'harm';
 
 /**
  * The player's environment toolkit: intervention points and two sets of actions,
- * one to help the skinks and one to make conditions harder (stressors that apply
+ * one to help the skinks and one to hinder them (stressors that apply
  * selection pressure on purpose). A switch picks which set the dock shows.
  * Habitat actions arm a targeting mode; the player then clicks a habitat on the
  * island (or a chip here, for keyboard and touch).
@@ -74,11 +74,11 @@ export function FieldKit({ game, ui, shift }: { game: Game; ui: UiState; shift: 
             <div className="kitside" role="group" aria-label="Which actions to show">
               <button className={'help' + (side === 'help' ? ' on' : '')} aria-pressed={side === 'help'} title="Actions that help the skinks"
                 onClick={() => { if (target) game.cancelTargeting(); setSide('help'); }}>Help</button>
-              <button className={'harm' + (side === 'harm' ? ' on' : '')} aria-pressed={side === 'harm'} title="Make conditions harsher, to see which skinks cope best"
-                onClick={() => { if (target) game.cancelTargeting(); setSide('harm'); }}>Harder</button>
+              <button className={'harm' + (side === 'harm' ? ' on' : '')} aria-pressed={side === 'harm'} title="Hinder the skinks: make conditions harsher, to see which skinks cope best"
+                onClick={() => { if (target) game.cancelTargeting(); setSide('harm'); }}>Hinder</button>
             </div>
           )}
-          <div className="tools" role="toolbar" aria-label={side === 'harm' ? 'Actions that make conditions harder' : 'Actions that help the skinks'}>
+          <div className="tools" role="toolbar" aria-label={side === 'harm' ? 'Actions that hinder the skinks' : 'Actions that help the skinks'}>
             {tools.map(v => (
               <Tool key={v.kind} v={v} armed={ui.targeting === v.kind} inUse={c.active.some(a => a.kind === v.kind)}
                 onPeek={setPeek} onPick={() => game.chooseIntervention(v.kind)} />
@@ -111,7 +111,7 @@ function Tip({ v, active }: { v: InterventionView; active: UiState['controls']['
     <div className={'card tip' + (v.effect === 'harm' ? ' harsh' : '')} role="tooltip">
       <div className="tiphead"><h3>{v.label}</h3><span className="meta">{(v.effect === 'harm' ? HARSH_TIER : TIER)[v.tier]} · {v.cost} points</span></div>
       <p>{v.description}</p>
-      {v.effect === 'harm' && <p className="meta why">Harder conditions change which skinks survive and breed, never their genes. Your field notes will compare who coped best.</p>}
+      {v.effect === 'harm' && <p className="meta why">Hindering changes which skinks survive and breed, never their genes. Your field notes will compare who coped best.</p>}
       <p className="meta">{v.targetsHabitat ? 'Choose a habitat' : 'Whole island'} · lasts {v.durationDays} {v.durationDays === 1 ? 'day' : 'days'} · rest {v.cooldownDays} days between uses</p>
       {active.length > 0 && <p className="meta now">In effect: {active.map(a => `${a.habitatName ?? 'island'} (${a.daysLeft} days left)`).join(', ')}</p>}
       {v.blocked && <p className="blocked">{v.blocked}</p>}
