@@ -82,6 +82,37 @@ describe('Journal: individual discoveries', () => {
     expect(e.meaning).toMatch(/did not change any skink/);
   });
 
+  it('follows the skinks living where the player applied pressure, and reports who coped', () => {
+    // 20 green and 20 brown in the grassland, plus 20 in the woodland the perches do not touch
+    const list = [
+      ...Array.from({ length: 20 }, (_, i) => skink(i + 1, 'GgLlTt', { habitat: 'grassland' })),
+      ...Array.from({ length: 20 }, (_, i) => skink(i + 21, 'ggLlTt', { habitat: 'grassland' })),
+      ...Array.from({ length: 20 }, (_, i) => skink(i + 41, 'ggLlTt', { habitat: 'woodland' })),
+    ];
+    const w = world(list), j = new Journal();
+    j.onAction({ kind: 'hawkPerches', day: 40, endDay: 100, habitat: 'grassland', habitatName: 'Grassland' }, w, sample(40, 60));
+    for (const id of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 21, 22]) j.onEvent({ kind: 'death', day: 60, id, cause: 'predation' }, w, undefined);
+    for (const id of [41, 42, 43]) j.onEvent({ kind: 'death', day: 60, id, cause: 'predation' }, w, undefined); // outside the habitat: not counted
+    j.onDay(sample(109, 46), [], w);
+    expect(j.takeVerdicts()).toEqual([]);
+    j.onDay(sample(110, 46), [], w);
+    const [v] = j.takeVerdicts();
+    expect(v).toMatchObject({ kind: 'hawkPerches', day: 40 });
+    expect(v.text).toMatch(/in the grassland, 90% of brown skinks survived it, against 40% of green ones/);
+    const e = j.entries.find(x => x.id === 'selection')!;
+    expect(e.title).toBe('The hawk perches you put up in the grassland favoured brown skinks');
+    expect(e.evidence).toContain('living in the grassland');
+    expect(e.meaning).toMatch(/applied this pressure yourself/);
+  });
+
+  it('says so plainly when a stressor shows no clear winner', () => {
+    const list = Array.from({ length: 6 }, (_, i) => skink(i + 1, 'GgLlTt', { habitat: 'uplands' }));
+    const w = world(list), j = new Journal();
+    j.onAction({ kind: 'graze', day: 10, endDay: 40, habitat: 'uplands', habitatName: 'Rocky uplands' }, w, sample(10, 6));
+    j.onDay(sample(50, 6), [], w);
+    expect(j.takeVerdicts()[0].text).toMatch(/only 6 skinks were living in the rocky uplands/);
+  });
+
   it('does not call a small, noisy gap natural selection', () => {
     const list = [...Array.from({ length: 20 }, (_, i) => skink(i + 1, 'GgLlTt')), ...Array.from({ length: 20 }, (_, i) => skink(i + 21, 'ggLlTt'))];
     const w = world(list), j = new Journal();

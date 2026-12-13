@@ -47,7 +47,7 @@ export interface GenerationRow {
   p: LocusRecord<number>;
 }
 
-export type MomentKind = 'event' | 'mutation' | 'generation' | 'lost' | 'extinction' | 'bottleneck';
+export type MomentKind = 'event' | 'mutation' | 'generation' | 'lost' | 'extinction' | 'bottleneck' | 'action';
 export interface Moment {
   day: number;
   kind: MomentKind;
@@ -55,6 +55,21 @@ export interface Moment {
   detail: string;
   /** Environment event kind, for icons and colour. */
   env?: EnvEventKind;
+  /** For 'action': which intervention, and whether it made life harder (a stressor) or easier. */
+  action?: string;
+  harsh?: boolean;
+}
+
+/** A player intervention as the research log records it. */
+export interface PlayerAction {
+  day: number;
+  kind: string;
+  label: string;
+  harsh: boolean;
+  /** Null for island-wide actions. */
+  habitat: string | null;
+  habitatName: string | null;
+  durationDays: number;
 }
 
 const ENV_TITLE: Record<EnvEventKind, string> = {
@@ -147,6 +162,22 @@ export class ResearchLog {
 
   get latest(): DaySample | undefined { return this.days[this.days.length - 1]; }
 
+  /**
+   * Record something the player did to the island on the timeline. Harsh actions also start a
+   * journal comparison of the skinks living in that habitat; its result is added to the moment later.
+   */
+  noteAction(a: PlayerAction, sim: ObservedSim): void {
+    const where = a.habitatName ? ` in the ${a.habitatName.toLowerCase()}` : '';
+    this.moments.push({
+      day: a.day, kind: 'action', action: a.kind, harsh: a.harsh, title: `${a.label}${where}`,
+      detail: a.harsh
+        ? `You made life harder${where} for ${a.durationDays} days. The field notes will compare who survived it.`
+        : `You helped the skinks${where} for ${a.durationDays} day${a.durationDays === 1 ? '' : 's'}.`,
+    });
+    if (a.harsh && a.habitat && a.habitatName) this.journal.onAction({ kind: a.kind, day: a.day, endDay: a.day + a.durationDays, habitat: a.habitat, habitatName: a.habitatName }, sim, this.latest);
+    this.version++; for (const l of this.listeners) l();
+  }
+
   private readEvent(e: SimEvent, sim: ObservedSim) {
     this.journal.onEvent(e, sim, this.latest);
     if (e.kind === 'env') {
@@ -196,6 +227,10 @@ export class ResearchLog {
       he: s.meanExpectedHeterozygosity, ho: s.meanObservedHeterozygosity, distinct: s.distinctGenotypes,
     });
     this.journal.onDay(this.days[this.days.length - 1], this.days, sim);
+    for (const v of this.journal.takeVerdicts()) {
+      const m = this.moments.find(x => x.kind === 'action' && x.action === v.kind && x.day === v.day);
+      if (m) m.detail = `${m.detail.replace(/ The field notes will compare who survived it\.$/, '')} ${v.text}`;
+    }
     if (this.pendingCrash) {
       const { moment, heBefore } = this.pendingCrash; this.pendingCrash = null;
       moment.detail += ` Genetic diversity went from ${heBefore.toFixed(2)} to ${s.meanExpectedHeterozygosity.toFixed(2)}, with ${s.distinctGenotypes} of 27 genotype combinations left.`;

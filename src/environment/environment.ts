@@ -16,7 +16,7 @@ import type {
 import { LAND, MAIN_HABITATS } from './types';
 import {
   CLIMATE, DEFAULT_FOOD_CELL, ECOLOGY, EVENTS, EVENT_EFFECTS, EVENT_LOG_LIMIT, HABITATS, INTERVENTIONS,
-  INTERVENTION_EFFECTS, POINTS, STEP_DAYS, type InternalEventKind,
+  INTERVENTION_EFFECTS, OPPOSITE, POINTS, STEP_DAYS, type InternalEventKind,
 } from './config';
 import { baselineRainfall, baselineTemperature, gaussian, ouStep, seasonOf } from './climate';
 import { ALL_EVENT_KINDS, EXCLUSIVE, endText, internalKind, startText, strength } from './events';
@@ -70,6 +70,10 @@ export interface HabitatReport extends HabitatState {
   meanFood: number;
   shelterBonus: number;
   irrigated: boolean;
+  /** Stream dammed off by the player. */
+  drained: boolean;
+  /** Bird hazard multiplier from hawk perches (1 = none). */
+  birdPressure: number;
 }
 
 const DEFAULTS: Required<EnvironmentOptions> = {
@@ -80,6 +84,7 @@ const DEFAULTS: Required<EnvironmentOptions> = {
   foodCellSize: DEFAULT_FOOD_CELL,
   /** Tuned with the Phase 2 simulation: populations settle around 60 to 150 with events on. */
   foodScale: 1.5,
+  stressors: true,
 };
 
 function freshHabitat(h: LandHabitat): HabitatState {
@@ -118,6 +123,8 @@ export class IslandEnvironment implements EnvironmentModel {
     this.meanFood = record(LAND, () => 0);
     if (saved) {
       this.s = structuredClone(saved.state);
+      // saves from before the stressors have no cooldowns for them
+      for (const k of Object.keys(INTERVENTIONS) as InterventionKind[]) this.s.interventionCooldownUntil[k] ??= -Infinity;
       this.grid.food.set(saved.food);
       this.grid.scar.set(saved.scar);
     } else {
@@ -238,6 +245,7 @@ export class IslandEnvironment implements EnvironmentModel {
       flood: hs.flood,
       burning: this.isBurning(k),
       season,
+      birdPressure: this.birdPressure(habitat),
     };
   }
 
@@ -322,6 +330,7 @@ export class IslandEnvironment implements EnvironmentModel {
       flood: hs.flood,
       burning: false,
       season: this.s.season,
+      birdPressure: this.birdPressure(habitat),
     };
   }
 
@@ -339,7 +348,7 @@ export class IslandEnvironment implements EnvironmentModel {
 
   /** What the player can do right now, with costs and whether it is affordable. */
   interventionOptions(): { kind: InterventionKind; cost: number; tier: string; label: string; description: string; targetsHabitat: boolean; available: boolean; cooldownDaysLeft: number }[] {
-    return (Object.keys(INTERVENTIONS) as InterventionKind[]).map(kind => {
+    return this.allowedKinds().map(kind => {
       const spec = INTERVENTIONS[kind];
       const cooldownDaysLeft = Math.max(0, this.s.interventionCooldownUntil[kind] - this.s.day);
       return {
@@ -355,6 +364,7 @@ export class IslandEnvironment implements EnvironmentModel {
     const s = this.s;
     const spec = INTERVENTIONS[cmd.kind];
     const fail = (reason: InterventionResult['reason']): InterventionResult => ({ ok: false, cost: spec.cost, reason, pointsLeft: s.points });
+    if (!this.allowedKinds().includes(cmd.kind)) return fail('notAllowed');
     if (spec.targetsHabitat && !cmd.habitat) return fail('needsHabitat');
     if (s.day < s.interventionCooldownUntil[cmd.kind]) return fail('onCooldown');
     if (s.points < spec.cost) return fail('notEnoughPoints');
@@ -362,6 +372,9 @@ export class IslandEnvironment implements EnvironmentModel {
     s.points -= spec.cost;
     s.interventionCooldownUntil[cmd.kind] = s.day + spec.cooldownDays;
     const habitat = spec.targetsHabitat ? cmd.habitat! : null;
+    // a stressor undoes its helpful opposite in that habitat, and the other way round
+    const undo = OPPOSITE[cmd.kind];
+    if (undo) s.interventions = s.interventions.filter(i => !(i.kind === undo && i.habitat === habitat));
     const active: ActiveIntervention = { kind: cmd.kind, habitat, startDay: s.day, endDay: s.day + spec.durationDays };
     s.interventions.push(active);
 
@@ -372,6 +385,12 @@ export class IslandEnvironment implements EnvironmentModel {
     } else if (cmd.kind === 'restoreVegetation' && habitat) {
       const hs = s.habitats[habitat];
       hs.vegetation = Math.min(HABITATS[habitat].maxVegetation, hs.vegetation + INTERVENTION_EFFECTS.replantInstant);
+    } else if (cmd.kind === 'graze' && habitat) {
+      const hs = s.habitats[habitat], max = HABITATS[habitat].maxVegetation;
+      hs.vegetation = Math.max(0.06 * max, hs.vegetation - INTERVENTION_EFFECTS.grazeInstant * max);
+    } else if (cmd.kind === 'cullInsects' && habitat) {
+      for (const k of this.grid.cellsOf[habitat]) this.grid.food[k] *= INTERVENTION_EFFECTS.cullFoodLeft;
+      this.refreshMeanFood();
     }
     this.notices.push({ type: 'interventionApplied', day: s.day, intervention: { ...active }, cost: spec.cost });
     return { ok: true, cost: spec.cost, pointsLeft: s.points };
@@ -412,6 +431,9 @@ export class IslandEnvironment implements EnvironmentModel {
 
   get climateBias(): ClimateBias { return this.s.bias ?? { temp: 0, rain: 0 }; }
 
+  /** Whether the harsh actions are offered in this run. */
+  get stressorsAllowed(): boolean { return this.options.stressors !== false; }
+
   /** Sandbox only: set the intervention points directly (clamped to 0..max). */
   setInterventionPoints(n: number): void {
     this.s.points = clamp(n, 0, POINTS.max);
@@ -435,6 +457,7 @@ export class IslandEnvironment implements EnvironmentModel {
     return {
       ...this.s.habitats[h], id: h, name: HABITATS[h].name, meanFood: this.meanFood[h],
       shelterBonus: this.shelterBonus(h), irrigated: this.hasIntervention('irrigate', h),
+      drained: this.hasIntervention('drain', h), birdPressure: this.birdPressure(h),
     };
   }
 
@@ -467,8 +490,19 @@ export class IslandEnvironment implements EnvironmentModel {
     return this.s.interventions.some(i => i.kind === kind && (habitat === null || i.habitat === habitat || i.habitat === null));
   }
 
+  /** Net change in shelter from player actions: logs and stones add, clearing takes away. */
   private shelterBonus(h: LandHabitat): number {
-    return this.hasIntervention('buildShelter', h) ? INTERVENTION_EFFECTS.shelterBonus : 0;
+    return (this.hasIntervention('buildShelter', h) ? INTERVENTION_EFFECTS.shelterBonus : 0)
+      - (this.hasIntervention('clearCover', h) ? INTERVENTION_EFFECTS.clearCoverLoss : 0);
+  }
+
+  private birdPressure(h: LandHabitat): number {
+    return this.hasIntervention('hawkPerches', h) ? INTERVENTION_EFFECTS.perchPredation : 1;
+  }
+
+  private allowedKinds(): InterventionKind[] {
+    const all = Object.keys(INTERVENTIONS) as InterventionKind[];
+    return this.stressorsAllowed ? all : all.filter(k => INTERVENTIONS[k].effect === 'help');
   }
 
   private eventActive(kind: InternalEventKind): boolean {
@@ -628,13 +662,19 @@ export class IslandEnvironment implements EnvironmentModel {
 
       // moisture
       const parched = hs.parchedDays > 0 ? 0.5 : 1;
-      const inflow = ECOLOGY.moistureInflow * (s.rainfall / 4) * p.infiltration * parched * (1 - hs.moisture);
+      const drained = this.hasIntervention('drain', h);
+      const soak = drained ? INTERVENTION_EFFECTS.drainInfiltration : 1;
+      const inflow = ECOLOGY.moistureInflow * (s.rainfall / 4) * p.infiltration * parched * soak * (1 - hs.moisture);
       const demand = clamp((hs.temperature - 2) / 18, 0.1, 2);
       const outflow = ECOLOGY.moistureOutflow * demand * p.evaporation * hs.moisture;
       hs.moisture = clamp01(hs.moisture + (inflow - outflow) * dt);
       let floor = p.moistureFloor;
       if (this.hasIntervention('irrigate', h)) floor = Math.max(floor, INTERVENTION_EFFECTS.irrigateMoistureFloor);
-      if (hs.moisture < floor) hs.moisture = Math.min(floor, hs.moisture + 2 * dt);
+      if (drained) {
+        // dammed: no stream-fed floor, and the ground dries towards the cap whatever the rain does
+        const cap = INTERVENTION_EFFECTS.drainMoistureCap;
+        if (hs.moisture > cap) hs.moisture -= (hs.moisture - cap) * Math.min(1, INTERVENTION_EFFECTS.drainRate * dt);
+      } else if (hs.moisture < floor) hs.moisture = Math.min(floor, hs.moisture + 2 * dt);
       hs.parchedDays = Math.max(0, hs.parchedDays - dt);
 
       // floods: heavy rain fills low ground; it drains over days
@@ -644,9 +684,11 @@ export class IslandEnvironment implements EnvironmentModel {
 
       // vegetation follows a target set by moisture and temperature
       const suit = smoothstep(0.08, 0.45, hs.moisture) * smoothstep(2, 12, hs.temperature) * (1 - smoothstep(33, 42, hs.temperature));
-      const target = p.maxVegetation * Math.max(0.06, suit) * (1 - 0.5 * hs.flood * (h === 'wetland' ? 0 : 1));
+      const grazing = this.hasIntervention('graze', h);
+      const grazed = grazing ? INTERVENTION_EFFECTS.grazeTarget : 1;
+      const target = p.maxVegetation * Math.max(0.06, suit * grazed) * (1 - 0.5 * hs.flood * (h === 'wetland' ? 0 : 1));
       const replant = this.hasIntervention('restoreVegetation', h) ? INTERVENTION_EFFECTS.replantGrowthMultiplier : 1;
-      const rate = target > hs.vegetation ? ECOLOGY.vegGrowthRate * replant : ECOLOGY.vegDeclineRate;
+      const rate = target > hs.vegetation ? ECOLOGY.vegGrowthRate * replant : grazing ? INTERVENTION_EFFECTS.grazeDeclineRate : ECOLOGY.vegDeclineRate;
       hs.vegetation = clamp(hs.vegetation + rate * (target - hs.vegetation) * dt, 0, p.maxVegetation);
 
       // ground colour: green when lush and damp, straw when dry, substrate when bare
@@ -657,7 +699,8 @@ export class IslandEnvironment implements EnvironmentModel {
 
       // food the habitat can support and how fast it comes back
       const warmth = 0.3 + 0.7 * smoothstep(4, 16, hs.temperature);
-      const boost = this.hasIntervention('supplementFood', h) ? 1 + INTERVENTION_EFFECTS.foodCapacityBoost : 1;
+      const boost = (this.hasIntervention('supplementFood', h) ? 1 + INTERVENTION_EFFECTS.foodCapacityBoost : 1)
+        * (this.hasIntervention('cullInsects', h) ? INTERVENTION_EFFECTS.cullCapacity : 1);
       hs.foodCapacity = Math.min(1, p.baseFood * (0.25 + 0.75 * rel) * warmth * hs.foodMultiplier * boost) * this.options.foodScale;
       hs.foodRegrowth = ECOLOGY.foodRegrowthBase * (0.3 + 0.7 * rel) * (0.3 + 0.7 * smoothstep(0.05, 0.3, hs.moisture));
     }

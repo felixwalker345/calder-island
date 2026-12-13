@@ -12,7 +12,7 @@
 import type { Season } from '../simulation/types';
 
 export type Cue =
-  | 'click' | 'intervene' | 'refuse' | 'event' | 'eventEnd' | 'mutation'
+  | 'click' | 'intervene' | 'stress' | 'refuse' | 'event' | 'eventEnd' | 'mutation'
   | 'discovery' | 'won' | 'failed' | 'extinct' | 'select' | 'loss' | 'hawk';
 
 export interface AmbientState { raining: boolean; season: Season; speed: number; active: boolean }
@@ -171,6 +171,8 @@ class SoundScape {
       case 'click': this.note(G5 * 2, t, 0.05, 0.035, 0); break;
       case 'select': this.note(E5, t, 0.18, 0.05); this.note(A5, t + 0.05, 0.22, 0.04); break;
       case 'intervene': this.note(C5, t, 0.5, 0.09); this.note(G5, t + 0.09, 0.7, 0.08); this.note(C6, t + 0.18, 0.9, 0.05); break;
+      // a stressor: the same voice as intervene, falling instead of rising
+      case 'stress': this.note(A4, t, 0.5, 0.08); this.note(E4, t + 0.1, 0.6, 0.07); this.note(A4 / 2, t + 0.2, 0.9, 0.06); break;
       case 'refuse': this.note(E4, t, 0.25, 0.07, 0.1); this.note(C4, t + 0.1, 0.35, 0.06, 0.1); break;
       case 'event': this.note(A4 / 4, t, 2.6, 0.16, 0); this.note(A4 / 2, t, 2.0, 0.08, 0); this.note(E4 / 2 * 1.5, t + 0.02, 1.6, 0.05, 0); break;
       case 'eventEnd': this.note(G5, t, 0.6, 0.05); this.note(E5, t + 0.12, 0.8, 0.05); break;

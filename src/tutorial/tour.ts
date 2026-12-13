@@ -28,7 +28,7 @@ export const TOUR: readonly TourStep[] = [
   { id: 'time', title: 'Time', target: '#controls', deselect: true,
     text: 'Pause, play or fast-forward. At normal speed a new generation hatches every few minutes.' },
   { id: 'kit', title: 'Your field kit', target: '#kit', deselect: true,
-    text: 'Bring food, water, shelter or plants to parts of the island. Each action costs points, and points refill a little each day.' },
+    text: 'Help the skinks with food, water, shelter or plants, or switch to Harder to test which skinks cope. Actions cost points, which refill a little each day.' },
   { id: 'notebook', title: 'Research notebook', target: '#pop', deselect: true,
     text: 'Charts of the population and its genes over time, and a journal that writes up what you discover.' },
   { id: 'idea', title: 'You shape the island. Evolution follows.',

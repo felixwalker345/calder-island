@@ -30,6 +30,8 @@ export interface FitnessContext extends HabitatConditions {
   /** A wildfire is burning here right now. */
   burning: boolean;
   season: Season;
+  /** Extra bird pressure from player-built hawk perches (1 = none). Optional so plain contexts still work. */
+  birdPressure?: number;
 }
 
 /** Fill in the extras when only plain HabitatConditions are available. */
@@ -65,7 +67,7 @@ export function tailFactor(tail: TraitView['tail'], complexity: number): number 
 export function predationHazard(p: TraitView, c: FitnessContext): number {
   const size = p.size === 'large' ? S.largeVisibility : S.smallVisibility;
   const cover = 1 - S.shelterPredationCut * clamp01(c.shelter);
-  return S.predationBase * c.exposure * camouflageFactor(p.colour, c.groundColour) * tailFactor(p.tail, c.complexity) * size * cover;
+  return S.predationBase * (c.birdPressure ?? 1) * c.exposure * camouflageFactor(p.colour, c.groundColour) * tailFactor(p.tail, c.complexity) * size * cover;
 }
 
 function thermalParts(p: TraitView, c: FitnessContext): { heat: number; cold: number } {

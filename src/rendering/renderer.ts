@@ -29,6 +29,11 @@ const LANDING: Record<string, { c: string[]; up: number; grav: number; shape: Bi
   restoreVegetation: { c: ['126,178,82', '168,206,110', '92,150,66'], up: 36, grav: -6, shape: 'leaf', size: 4.3, n: 98 },
   firebreak: { c: ['196,180,150', '168,150,120', '220,205,175'], up: 14, grav: 20, shape: 'dot', size: 4.3, n: 70 },
   seedClouds: { c: ['200,225,240', '235,245,250'], up: -40, grav: 90, shape: 'drop', size: 2.9, n: 224 },
+  graze: { c: ['196,176,110', '170,150,90', '214,196,132'], up: 18, grav: 45, shape: 'leaf', size: 3.8, n: 84 },
+  drain: { c: ['198,170,120', '176,146,100', '222,200,156'], up: 12, grav: 16, shape: 'dot', size: 3.4, n: 84 },
+  clearCover: { c: ['132,96,62', '160,124,84', '110,80,54'], up: 24, grav: 70, shape: 'dot', size: 3.6, n: 64 },
+  cullInsects: { c: ['70,58,44', '96,80,58'], up: 34, grav: -14, shape: 'dot', size: 2.4, n: 90 },
+  hawkPerches: { c: ['120,96,74', '160,138,112', '92,74,58'], up: 16, grav: 22, shape: 'leaf', size: 4.2, n: 36 },
 };
 const ATMO: Record<string, string> = { drought: '214,168,92', heatwave: '255,140,64', coldSnap: '178,210,245', wildfire: '96,72,60', foodCrash: '150,140,110', foodBoom: '200,230,140' };
 const ATMO_MAX: Record<string, number> = { drought: 0.12, heatwave: 0.11, coldSnap: 0.18, wildfire: 0.1, foodCrash: 0.06, foodBoom: 0.05 };

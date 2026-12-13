@@ -6,7 +6,7 @@ describe('sound without Web Audio', () => {
   it('ignores cues and ambient updates', () => {
     expect(() => {
       sound.ambient({ raining: true, season: 'winter', speed: 6, active: true });
-      for (const c of ['click', 'intervene', 'refuse', 'event', 'eventEnd', 'mutation', 'discovery', 'won', 'failed', 'extinct', 'select', 'loss'] as const) sound.cue(c);
+      for (const c of ['click', 'intervene', 'stress', 'refuse', 'event', 'eventEnd', 'mutation', 'discovery', 'won', 'failed', 'extinct', 'select', 'loss'] as const) sound.cue(c);
     }).not.toThrow();
   });
   it('tracks the mute switch and tells subscribers', () => {
