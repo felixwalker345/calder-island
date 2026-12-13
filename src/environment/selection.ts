@@ -147,18 +147,18 @@ function birdNote(p: TraitView, c: FitnessContext): string {
 
 /**
  * The same pressures as a FitnessModel for the genetics engine.
- * survival = (background + average phenotype's hazard) / (background + this phenotype's hazard),
- * so values centre on 1 in every context and only the differences between
- * phenotypes matter. reproduction = this phenotype's activity relative to average.
+ * survival = (background + reference hazard) / (background + this phenotype's hazard).
+ * The reference is the hazard a typical skink meets on a normal day, so survival
+ * is about 1 there, below 1 where the place is dangerous and above 1 where it is safe. reproduction = this phenotype's activity relative to average.
  */
 export const environmentFitness: FitnessModel<HabitatConditions> & { attribute(p: TraitView, cond: HabitatConditions, u: number): { cause: PressureCause; note: string } | null } = {
   survival(p, cond) {
     const c = asFitnessContext(cond);
     const bg = S.backgroundHazard;
-    let mean = 0;
-    for (const q of ALL_PHENOTYPES) mean += totalHazard(q, c);
-    mean /= ALL_PHENOTYPES.length;
-    return (bg + mean) / (bg + totalHazard(p, c));
+    // Measured against a fixed reference, not the local average: a heatwave, a fire, open ground or
+    // hawk perches raise every skink's risk there (and cover lowers it), while the differences
+    // between phenotypes still decide who is most at risk.
+    return (bg + S.referenceHazard) / (bg + totalHazard(p, c));
   },
   reproduction(p, cond) {
     const c = asFitnessContext(cond);

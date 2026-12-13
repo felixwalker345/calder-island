@@ -25,13 +25,15 @@ env.triggerEvent('drought', rng, { severity: 0.8 });   // campaign scripts and t
 
 Two ways to apply selection in the simulation:
 
-1. **Relative (drop-in):** pass `environmentFitness` as the sim's `FitnessModel<HabitatConditions>`.
-   Survival = (background + average phenotype hazard) / (background + this phenotype's hazard),
-   so it centres on 1 and only shifts who dies, not how many.
-2. **Absolute (richer):** add `env.modifiersAt(x, y, phenotype)` hazards to the base hazard and roll
-   each cause separately, so deaths are logged as `predation`, `heat`, `cold` or `event`, and a
-   heatwave or cold snap actually thins the population. Keep the fitness model neutral if you do
-   this, or effects count twice.
+1. **Fitness model (what the game uses):** pass `environmentFitness` as the sim's `FitnessModel<HabitatConditions>`.
+   Survival = (background + `SELECTION.referenceHazard`) / (background + this phenotype's hazard).
+   The reference is an ordinary day's risk, so a heatwave, a fire, open ground or hawk perches raise
+   deaths there, cover lowers them, and the differences between phenotypes decide who is most at risk.
+   (Until December 2026 the reference was the local average of all phenotypes, which shifted who died
+   but never how many.)
+2. **Per-cause hazards:** `env.modifiersAt(x, y, phenotype)` gives each cause separately, for the
+   inspector and explanations. Don't add these to the base hazard as well as using the fitness model,
+   or effects count twice.
 
 ## Model
 

@@ -34,21 +34,28 @@ const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.le
 const sd = (xs: number[]) => { const m = mean(xs); return Math.sqrt(mean(xs.map(x => (x - m) ** 2))); };
 
 /**
- * A simple helpful player (HELP=1): in a drought or heatwave it diverts the stream to the busiest
- * habitat; otherwise it scatters food there in the breeding season and replants after fire.
+ * A simple helpful player (HELP=1): in hot weather it piles logs and stones in the busiest habitat,
+ * in a drought it diverts the stream there; otherwise it scatters food there in the breeding season and replants after fire.
  * It never uses a stressor.
  */
 const HELP = !!process.env.HELP;
+const helpLog: Record<string, number> = {};
 function helper(r: RunParts) {
   const h = busiest(r);
   const env = r.env;
   const snap = env.snapshot();
   const dry = snap.activeEvents.some(e => e.kind === 'drought' || e.kind === 'heatwave') || snap.habitats[h].moisture < 0.2;
   const breeding = snap.season === 'spring' || snap.season === 'summer';
-  const tryAct = (kind: InterventionKind, habitat?: LandHabitat) => env.applyIntervention({ kind, habitat } as never).ok;
+  const tryAct = (kind: InterventionKind, habitat?: LandHabitat) => {
+    const res = env.applyIntervention({ kind, habitat } as never);
+    if (process.env.HELP_LOG) helpLog[`${kind} ${res.ok ? 'ok' : res.reason}`] = (helpLog[`${kind} ${res.ok ? 'ok' : res.reason}`] ?? 0) + 1;
+    return res.ok;
+  };
+  if (env.fitnessContextIn(h).temperature > 27 && tryAct('buildShelter', h)) return;
   if (dry && tryAct('irrigate', h)) return;
   if (snap.habitats[h].vegetation < 0.3 && tryAct('restoreVegetation', h)) return;
-  if (breeding || snap.habitats[h].food < 0.3) tryAct('supplementFood', h);
+  // food is cheap and quick: keep enough points back for shelter and water
+  if ((breeding || snap.habitats[h].food < 0.3) && snap.interventionPoints >= 40) tryAct('supplementFood', h);
 }
 
 it.runIf(PART === 'scenarios')('audit: scenarios', () => {
@@ -75,6 +82,7 @@ it.runIf(PART === 'scenarios')('audit: scenarios', () => {
       Object.entries(d).map(([k, xs]) => `${k} ${f2(mean(xs))}±${sd(xs).toFixed(2)}`).join(', '));
   }
   resetAll();
+  if (process.env.HELP_LOG) out.push(JSON.stringify(helpLog));
   console.log(out.join('\n'));
 }, 1_800_000);
 
