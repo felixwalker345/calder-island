@@ -35,6 +35,8 @@ export class SkinkRig {
   dead = false;
   /** Set when the cyclone killed this skink: the real time the storm front reaches it and carries it off. */
   sweep: { at: number } | null = null;
+  /** Skin colour, for the birds' strike captions. */
+  colour: 'green' | 'brown' = 'green';
   /** A bird is stooping on this skink: hold the fade until it is taken (see birds.ts). */
   prey = false;
   /** In a bird's talons: drawn by the bird, not on the ground. */
@@ -61,6 +63,7 @@ export class SkinkRig {
     }
     this.hs = o.stage === 'hatchling' ? 1.38 - Math.min(1, o.ageDays / 48) * 0.2 : o.stage === 'juvenile' ? 1.12 : 1;
     this.male = o.sex === 'male';
+    this.colour = ph.colour;
     this.state = o.state;
     this.elder = o.stage === 'elder';
     const key = `${ph.colour}|${o.stage}|${this.dead}`;
