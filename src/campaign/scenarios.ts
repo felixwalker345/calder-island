@@ -166,7 +166,7 @@ export const SCENARIOS: ScenarioDef[] = [
       { day: 200, run: a => { a.env.setClimateBias({ rain: 0 }); a.announce('The rains return', 'Clouds roll in from the west. The island will slowly green again.'); } },
     ],
     quiz: {
-      question: 'During the drought, brown skinks became more common. Why?',
+      question: 'In a long drought, brown skinks often become more common. What is the best explanation?',
       options: ['Skinks turned brown to blend in with the dry grass', 'Brown skinks were harder for birds to spot, so more survived to breed', 'The drought caused mutations to brown', 'Green skinks chose not to breed'],
       answer: 1,
       explain: 'No skink changed its colour. On straw-coloured ground, brown skinks were spotted less often, so they left more offspring. Their alleles became more common: that is natural selection.',
@@ -206,7 +206,7 @@ export const SCENARIOS: ScenarioDef[] = [
       { day: 25, run: a => a.mark('after') },
     ],
     quiz: {
-      question: 'After the cyclone, genetic diversity dropped. What caused that?',
+      question: 'A cyclone like this one usually leaves the island with less genetic diversity. Why?',
       options: ['The survivors had the best genes for storms', 'The few survivors carried only a random sample of the old gene pool', 'The cyclone damaged the skinks’ DNA', 'Diversity always falls in winter'],
       answer: 1,
       explain: 'The cyclone killed at random. A handful of survivors carry only some of the alleles the population had, by chance. That is a bottleneck, and in the small population that follows, drift keeps shuffling allele frequencies.',

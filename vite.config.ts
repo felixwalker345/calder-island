@@ -8,6 +8,9 @@ export default defineConfig({
   // while the repo is renamed (and after any future rename).
   base: './',
   plugins: [react()],
+  // The whole game is one ~530 kB script (~175 kB gzipped): fine for a single-page game,
+  // so raise Vite's 500 kB warning rather than split it.
+  build: { chunkSizeWarningLimit: 800 },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],

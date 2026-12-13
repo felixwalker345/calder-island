@@ -89,7 +89,10 @@ export function buildSummary(days: readonly DayLike[], log: Pick<RunLog, 'deaths
   story.push(`${first.population} skinks began the run. The population peaked at ${peak.population} on day ${peak.day}, then fell to zero by day ${lastDay}.`);
   const declineDays = lastDay - peak.day;
   if (declineDays > 0) {
-    const crashes = days.slice(peakIdx).reduce((worst, d, i, a) => {
+    // the samples can stop before the last death: count the fall to zero at the end too
+    const tail = days.slice(peakIdx);
+    if ((tail[tail.length - 1]?.population ?? 0) > 0) tail.push({ ...tail[tail.length - 1], day: lastDay, population: 0 });
+    const crashes = tail.reduce((worst, d, i, a) => {
       const prev = a[Math.max(0, i - 10)];
       const drop = prev.population - d.population;
       return drop > worst.drop ? { drop, day: d.day } : worst;

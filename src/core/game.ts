@@ -23,7 +23,6 @@ import { sound } from '../audio/sound';
 import { TuningController } from '../tuning/controller';
 
 export type Speed = 0 | 1 | 6;
-export const SPEEDS: Speed[] = [0, 1, 6];
 
 export interface Toast { id: number; text: string; tone: 'info' | 'warn' }
 

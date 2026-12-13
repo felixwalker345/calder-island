@@ -73,7 +73,7 @@ const MIGRATIONS: Record<number, (old: Record<string, unknown>) => Record<string
 export function migrate(raw: unknown): SaveFile {
   if (!raw || typeof raw !== 'object') throw new SaveError('corrupt', 'Save is not an object');
   let f = raw as Record<string, unknown>;
-  if (f.app !== SAVE_APP) throw new SaveError('corrupt', 'Not an Island Evolution save');
+  if (f.app !== SAVE_APP) throw new SaveError('corrupt', 'Not a Calder Island save');
   let v = f.version;
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 1) throw new SaveError('corrupt', 'Save has no version');
   if (v > SAVE_VERSION) throw new SaveError('newer', `Save is version ${v}; this game reads up to ${SAVE_VERSION}`);
