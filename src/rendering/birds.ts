@@ -1,5 +1,5 @@
 /**
- * Birds of prey over Wren Island. A visual layer only: the simulation decides who is taken
+ * Birds of prey over Calder Island. A visual layer only: the simulation decides who is taken
  * (predation hazard in environment/selection.ts); this paints the hunters that hazard stands for.
  *
  *  - Each habitat has a few raptors circling high over it, more where bird risk is higher.
