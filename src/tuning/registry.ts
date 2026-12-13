@@ -178,6 +178,7 @@ field('sel.shelterThermalBuffer', 'selection', 'Heat and cold', S, 'shelterTherm
 field('sel.fireHazard', 'selection', 'Fire', S, 'fireHazard', { label: 'Death risk in a burning area', min: 0, max: 3 });
 field('sel.fireLongTail', 'selection', 'Fire', S, 'fireLongTail', { label: 'Fire risk for long tails', min: 0.2, max: 1.5, unit: '×', help: 'Long-tailed skinks climb and scatter faster.' });
 field('sel.fireSmall', 'selection', 'Fire', S, 'fireSmall', { label: 'Fire risk for small skinks', min: 0.5, max: 2, unit: '×' });
+field('sel.referenceHazard', 'selection', 'Fire', S, 'referenceHazard', { label: 'Ordinary daily risk (yardstick)', min: 0, max: 0.005, step: 0.0001, help: 'Technical: the bird, heat and cold risk of an ordinary day. Places or days riskier than this kill more skinks than usual; safer ones fewer.' });
 field('sel.backgroundHazard', 'selection', 'Fire', S, 'backgroundHazard', { label: 'Reference hazard (for converting risks)', min: 0.0005, max: 0.01, step: 0.0001, help: 'Technical: the yardstick used to turn hazards into survival multipliers. Lower makes every pressure bite harder.' });
 
 // ================================================================== habitats

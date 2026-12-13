@@ -115,6 +115,12 @@ export const SELECTION = {
   fireSmall: 1.1,
   /** Background hazard used to turn hazards into relative survival multipliers. */
   backgroundHazard: 1 / 500,
+  /**
+   * The environmental hazard a typical skink meets on an ordinary day (birds, heat, cold).
+   * Survival is measured against it, so places and days above it kill more skinks than
+   * usual and places below it fewer. 0.001 is the average measured over three sandbox years.
+   */
+  referenceHazard: 0.001,
 };
 
 /**
@@ -263,8 +269,8 @@ export const INTERVENTION_EFFECTS = {
   /** Trapping: share of food left at once, and capacity while it lasts. */
   cullFoodLeft: 0.35,
   cullCapacity: 0.6,
-  /** Hawk perches: bird hazard multiplier in the habitat. */
-  perchPredation: 2,
+  /** Hawk perches: bird hazard multiplier in the habitat. Raised from 2 to 3 (Dec 2026) so a 20-point stressor visibly thins the skinks that stand out. */
+  perchPredation: 3,
 };
 
 export const POINTS = {

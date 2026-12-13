@@ -127,7 +127,16 @@ describe('selection pressures from the live environment', () => {
 describe('FitnessModel for the genetics engine', () => {
   const sc = scenarios();
 
-  it('survival multipliers centre on 1 and rank phenotypes like the hazards do', () => {
+  it('a dangerous day or place kills more skinks overall, not just different ones', () => {
+    const avg = (ctx: FitnessContext) => allPhenotypes().reduce((a, p) => a + 1 / environmentFitness.survival(p as never, ctx), 0) / 8;
+    const calm = sc.find(s => s.name === 'lush grassland')!.ctx;
+    expect(avg({ ...calm, temperature: 40 })).toBeGreaterThan(avg(calm) * 1.2);
+    expect(avg({ ...calm, birdPressure: 3 })).toBeGreaterThan(avg(calm) * 1.2);
+    expect(avg({ ...calm, shelter: 1 })).toBeLessThan(avg({ ...calm, shelter: 0 }));
+    expect(avg({ ...calm, burning: true })).toBeGreaterThan(50 * avg(calm));
+  });
+
+  it('survival multipliers rank phenotypes like the hazards do', () => {
     for (const s of sc) {
       const vals = allPhenotypes().map(p => environmentFitness.survival(p as never, s.ctx));
       for (const v of vals) expect(v).toBeGreaterThan(0);

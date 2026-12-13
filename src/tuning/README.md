@@ -69,3 +69,18 @@ Changes:
 5. `TRAIT_LIFE_HISTORY` no longer lists reserve capacities the simulation never used (large 1.6, long tail 1.15).
 
 Unaided wins out of 12 seeds after the audit: A new beginning 0 (needs the player to inspect skinks), The long dry 6 (12/12 with the helpful player), Bottleneck 10, The changing island 5.
+
+## Hazards change how many skinks die (2026-12-13)
+
+Survival used to be measured against the average phenotype *at the same spot*, so birds, heat, cold, fire, cover and hawk perches only changed which skinks died, never how many. It is now measured against a fixed yardstick, `SELECTION.referenceHazard` = 0.001: the environmental risk the average skink meets on an ordinary sandbox day. A heatwave, a fire, open ground or perches now kill more skinks there, cover saves some, and the differences between phenotypes still decide who is most at risk. Hawk perches went from 2× to 3× bird risk, so a 20-point stressor visibly thins the skinks that stand out.
+
+Unaided wins out of 12, and the helpful player from the audit report (`HELP=1`):
+
+| Scenario | Unaided | Helped |
+| --- | --- | --- |
+| A new beginning | 0 (needs inspecting) | 0 (same) |
+| The long dry | 6 | 11 |
+| Bottleneck | 8 | 7 (mostly luck, as intended) |
+| The changing island | 6 | 9 (heat now kills about 70 to 90 skinks over the four years; shelter helps) |
+
+The sandbox still settles at 140 to 165 skinks. A single wildfire can now kill a couple of dozen.

@@ -1,4 +1,5 @@
 import { allPhenotypes, computeModifiers, createEnvironment, INTERVENTIONS, restoreEnvironment } from '..';
+import { INTERVENTION_EFFECTS } from '../config';
 import { buildControls } from '../../core/controls';
 import { quietEnv, rngOf, runDays } from './helpers';
 
@@ -53,17 +54,17 @@ describe('stressors: making conditions harder', () => {
     expect(nest1).toBeGreaterThan(nest0);
   });
 
-  it('clearing cover and hawk perches raise bird risk; perches double it', () => {
+  it('clearing cover and hawk perches raise bird risk; perches triple it', () => {
     const env = quietEnv({ interventionPoints: 100 });
     const p0 = meanPredation(env, 'grassland'), w0 = meanPredation(env, 'woodland');
     env.applyIntervention({ kind: 'hawkPerches', habitat: 'grassland' });
-    expect(meanPredation(env, 'grassland') / p0).toBeCloseTo(2, 5);
-    expect(env.habitatReport('grassland').birdPressure).toBe(2);
+    expect(meanPredation(env, 'grassland') / p0).toBeCloseTo(INTERVENTION_EFFECTS.perchPredation, 5);
+    expect(env.habitatReport('grassland').birdPressure).toBe(INTERVENTION_EFFECTS.perchPredation);
     env.applyIntervention({ kind: 'clearCover', habitat: 'woodland' });
     expect(meanPredation(env, 'woodland')).toBeGreaterThan(w0 * 1.15);
     // local conditions carry the perches too, not only the habitat average
     const ctx = env.fitnessContextIn('grassland');
-    expect(ctx.birdPressure).toBe(2);
+    expect(ctx.birdPressure).toBe(INTERVENTION_EFFECTS.perchPredation);
   });
 
   it('perches make the selection between colours sharper, not different in direction', () => {
@@ -76,7 +77,7 @@ describe('stressors: making conditions harder', () => {
     const before = ratio();
     env.applyIntervention({ kind: 'hawkPerches', habitat: 'grassland' });
     expect(Math.sign(ratio())).toBe(Math.sign(before));
-    expect(Math.abs(ratio())).toBeCloseTo(2 * Math.abs(before), 8);
+    expect(Math.abs(ratio())).toBeCloseTo(INTERVENTION_EFFECTS.perchPredation * Math.abs(before), 8);
   });
 
   it('trapping insects takes food now and slows its return', () => {
