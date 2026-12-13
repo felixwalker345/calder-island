@@ -9,14 +9,17 @@ import type { DaySample, GenerationRow, Moment, ResearchLog } from './log';
 import { Icon } from '../ui/icons';
 import { JournalTab } from './JournalTab';
 import type { EvidenceLink } from './journal';
+import { SelectionTab, type IslandView } from './SelectionTab';
+import type { SelectionHabitat } from './selectionStats';
 
-export type ResearchTab = 'journal' | 'population' | 'alleles' | 'genotypes' | 'traits' | 'diversity' | 'timeline';
+export type ResearchTab = 'journal' | 'population' | 'alleles' | 'genotypes' | 'traits' | 'selection' | 'diversity' | 'timeline';
 const TABS: { id: ResearchTab; label: string }[] = [
   { id: 'journal', label: 'Journal' },
   { id: 'population', label: 'Population' },
   { id: 'alleles', label: 'Alleles' },
   { id: 'genotypes', label: 'Genotypes' },
   { id: 'traits', label: 'Traits' },
+  { id: 'selection', label: 'Selection' },
   { id: 'diversity', label: 'Diversity' },
   { id: 'timeline', label: 'Timeline' },
 ];
@@ -46,7 +49,11 @@ const dayLabel = (span: number) => (d: number) => span <= 160
   ? (d % DAYS_PER_YEAR === 0 ? `Year ${yearOf(d)}` : SEASONS[Math.floor((d % DAYS_PER_YEAR) / DAYS_PER_SEASON)])
   : `Year ${yearOf(d)}`;
 
-export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog; onClose: () => void; tab: ResearchTab; setTab: (t: ResearchTab) => void }) {
+export function ResearchPanel({ log, onClose, tab, setTab, island, habitat, setHabitat }: {
+  log: ResearchLog; onClose: () => void; tab: ResearchTab; setTab: (t: ResearchTab) => void;
+  /** Live island, for the Selection tab. */
+  island: IslandView; habitat: SelectionHabitat; setHabitat: (h: SelectionHabitat) => void;
+}) {
   useSyncExternalStore(log.subscribe, log.getVersion);
   const [range, setRange] = useState<'all' | 'year'>('all');
   const [locus, setLocus] = useState<Locus>('G');
@@ -105,6 +112,7 @@ export function ResearchPanel({ log, onClose, tab, setTab }: { log: ResearchLog;
           {tab === 'alleles' && <AllelesTab days={days} common={common} locus={locus} gens={log.generations} />}
           {tab === 'genotypes' && <GenotypesTab days={days} common={common} locus={locus} last={last} />}
           {tab === 'traits' && <TraitsTab days={days} common={common} locus={locus} last={last} />}
+          {tab === 'selection' && <SelectionTab stats={log.selection} island={island} habitat={habitat} setHabitat={setHabitat} range={range} lastDay={lastDay} />}
           {tab === 'diversity' && <DiversityTab days={days} common={common} last={last} moments={log.moments} />}
           {tab === 'timeline' && <TimelineTab moments={log.moments} gens={log.generations} lastDay={lastDay} onPick={d => { setHoverX(d); setRange('all'); setTab('population'); }} />}
         </>}

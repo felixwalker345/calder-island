@@ -11,6 +11,7 @@
 import { LOCI, LOCUS_INFO, populationStats, type Genotype, type Locus, type LocusGenotypeClass } from '../genetics';
 import type { EnvEventKind, Organism, SimEvent } from '../simulation/types';
 import { Journal } from './journal';
+import { SelectionStats, type SavedSelectionStats } from './selectionStats';
 
 export type LocusRecord<T> = Record<Locus, T>;
 export type GenotypeShares = Record<LocusGenotypeClass, number>;
@@ -83,6 +84,8 @@ export interface SavedResearchLog {
   genDom: { dom: LocusRecord<number>; n: number }[];
   lostAnnounced: string[];
   maxGen: number;
+  /** Survival and breeding by trait and habitat. Missing in saves from before it existed. */
+  selection?: SavedSelectionStats;
 }
 
 const zeroP = (): LocusRecord<number> => ({ G: 0, L: 0, T: 0 });
@@ -93,6 +96,8 @@ export class ResearchLog {
   readonly moments: Moment[] = [];
   /** Discoveries unlocked by what happens, with the evidence behind each. Replace via fromJSON when loading a save. */
   journal = new Journal();
+  /** Survival and breeding by trait form and habitat: the measured selection. */
+  selection = new SelectionStats();
   /** Bumped on every change so React can re-render cheaply. */
   version = 0;
 
@@ -132,6 +137,7 @@ export class ResearchLog {
       days: this.days, generations: this.generations, moments: this.moments,
       statsSeen: this.statsSeen, eventsSeen: this.eventsSeen, counted: runs(this.counted),
       genDom: this.genDom, lostAnnounced: [...this.lostAnnounced], maxGen: this.maxGen,
+      selection: this.selection.toJSON(),
     });
   }
 
@@ -142,6 +148,7 @@ export class ResearchLog {
     log.statsSeen = c.statsSeen; log.eventsSeen = c.eventsSeen;
     for (const [a, n] of c.counted) for (let i = 0; i < n; i++) log.counted.add(a + i);
     log.genDom = c.genDom; log.lostAnnounced = new Set(c.lostAnnounced); log.maxGen = c.maxGen;
+    log.selection = SelectionStats.fromJSON(c.selection);
     return log;
   }
 
@@ -149,6 +156,7 @@ export class ResearchLog {
 
   private readEvent(e: SimEvent, sim: ObservedSim) {
     this.journal.onEvent(e, sim, this.latest);
+    this.selection.onEvent(e, id => sim.get(id));
     if (e.kind === 'env') {
       const k = e.event.kind;
       const days = Math.max(1, Math.round(e.event.endDay - e.event.startDay));
@@ -173,6 +181,7 @@ export class ResearchLog {
   }
 
   private sample(sim: ObservedSim, day: number, births: number, deaths: number) {
+    this.selection.sampleDay(day, sim.organisms);
     const living: Genotype[] = [];
     let eggs = 0, gen = 0;
     for (const o of sim.organisms) {

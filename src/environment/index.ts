@@ -10,8 +10,8 @@
  */
 export { IslandEnvironment, createEnvironment, restoreEnvironment, CLIMATE_BIAS_LIMITS } from './environment';
 export type { SavedEnvironment, HabitatReport, EnvState, ClimateBias } from './environment';
-export { environmentFitness, asFitnessContext, computeModifiers, camouflageFactor, tailFactor, allPhenotypes } from './selection';
-export type { FitnessContext } from './selection';
+export { environmentFitness, asFitnessContext, computeModifiers, camouflageFactor, tailFactor, allPhenotypes, attributeDeath, compareTraits, groundWords, variantOf, EVEN_GAP } from './selection';
+export type { FitnessContext, TraitVerdict, TraitLocus, PressureCause } from './selection';
 export { seasonOf, baselineTemperature, baselineRainfall } from './climate';
 export {
   HABITATS, INTERVENTIONS, EVENTS, POINTS, SELECTION, TRAIT_LIFE_HISTORY, CLIMATE, ECOLOGY,

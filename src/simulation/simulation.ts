@@ -20,7 +20,7 @@ const SEASONS: Season[] = ['spring', 'summer', 'autumn', 'winter'];
 export interface SimulationOptions {
   env?: EnvironmentModel;
   /** Selection model. Neutral (no selection) in Phase 2; environment-driven later. */
-  fitness?: FitnessModel<HabitatConditions>;
+  fitness?: ExplainedFitness;
   /** Resume from Simulation.toJSON() instead of seeding founders. */
   saved?: SavedSimulation;
 }
@@ -45,11 +45,20 @@ export interface SavedSimulation {
   events: SimEvent[];
 }
 
+/**
+ * A fitness model that can also name what killed a skink. `attribute` gets the
+ * uniform draw that decided the death (rescaled to [0, 1)) so naming a cause
+ * never uses up random numbers or changes a run. Null means a background death.
+ */
+export interface ExplainedFitness extends FitnessModel<HabitatConditions> {
+  attribute?(p: Organism['phenotype'], cond: HabitatConditions, u: number): { cause: DeathCause; note?: string } | null;
+}
+
 export class Simulation {
   readonly config: SimConfig;
   readonly rng: SimRng;
   readonly env: EnvironmentModel;
-  fitness: FitnessModel<HabitatConditions>;
+  fitness: ExplainedFitness;
   tick = 0;
   /** Living organisms, including eggs. */
   organisms: Organism[] = [];
@@ -70,7 +79,7 @@ export class Simulation {
     this.config = { ...DEFAULT_CONFIG, ...(opts.saved?.config ?? {}), ...config };
     this.rng = new SimRng(this.config.seed);
     this.env = opts.env ?? new StubEnvironment();
-    this.fitness = (opts.fitness ?? neutralFitness) as FitnessModel<HabitatConditions>;
+    this.fitness = (opts.fitness ?? neutralFitness) as ExplainedFitness;
     if (opts.saved) { this.load(opts.saved); return; }
     this.seedFounders();
     this.recordDay();
@@ -214,10 +223,11 @@ export class Simulation {
     this.birthsToday = 0; this.deathsToday = 0;
   }
 
-  private die(o: Organism, cause: DeathCause): void {
+  private die(o: Organism, cause: DeathCause, note?: string): void {
     o.alive = false; o.deathDay = this.day; o.deathCause = cause; o.speed = 0;
+    if (note) o.deathNote = note;
     if (o.stage !== 'egg') this.deathsToday++;
-    this.emit({ kind: 'death', day: this.day, id: o.id, cause });
+    this.emit(note ? { kind: 'death', day: this.day, id: o.id, cause, note } : { kind: 'death', day: this.day, id: o.id, cause });
   }
 
   private updateEgg(o: Organism): void {
@@ -250,11 +260,16 @@ export class Simulation {
     this.behave(o, cond);
 
     // mortality
-    if (o.health <= 0) { this.die(o, 'starvation'); return; }
+    if (o.health <= 0) { this.die(o, 'starvation', o.phenotype.size === 'large' ? 'Large skinks need about 1.5 times the food.' : undefined); return; }
     if (o.ageDays > LIFE.maxAge) { this.die(o, 'oldAge'); return; }
     const hazard = baseHazard(o) + crowd + (o.health < 0.35 ? (0.35 - o.health) * 0.12 : 0);
     const p = deathProbability(hazard * DT, this.fitness.survival(o.phenotype, cond));
-    if (this.rng.next() < p) this.die(o, o.stage === 'elder' ? 'oldAge' : o.health < 0.35 ? 'starvation' : 'exposure');
+    const u = this.rng.next();
+    if (u < p) {
+      const named = this.fitness.attribute?.(o.phenotype, cond, u / p) ?? null;
+      if (named) this.die(o, named.cause, named.note);
+      else this.die(o, o.stage === 'elder' ? 'oldAge' : o.health < 0.35 ? 'starvation' : 'exposure', o.health < 0.35 && o.phenotype.size === 'large' ? 'Large skinks need about 1.5 times the food.' : undefined);
+    }
   }
 
   // ------------------------------------------------------------ behaviour

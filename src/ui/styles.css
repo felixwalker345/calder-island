@@ -529,3 +529,48 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
 .ts-howto { margin: 12px 2px 0; font-size: 14px; color: rgba(251, 246, 234, .9); text-shadow: 0 1px 8px rgba(8, 30, 42, .6); }
 .ts-howto .link { color: #FBF6EA; font-size: 14px; text-shadow: inherit; }
 @media (prefers-reduced-motion: reduce) { .tour-card, .tour-spot { animation: none; transition: none; } }
+
+/* ---------------------------------------------------------------- selection: how traits fare where they live */
+.doing.dead .why { display: block; font-weight: 500; color: var(--ink2); font-size: 13px; margin-top: 2px; }
+.fitchip { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; padding: 1px 7px; border-radius: 99px; border: 1px solid; }
+.fitchip.helps { color: #3E6E26; background: #E6F0D9; border-color: #A9C98E; }
+.fitchip.hurts { color: #8E3F22; background: #F6E3D6; border-color: #DDAA8C; }
+.fitchip.even { color: var(--ink2); background: #F1E7D2; border-color: var(--line); font-weight: 700; }
+.fit { margin: 8px 2px 2px; font-size: 13px; line-height: 1.4; }
+.fit-where { margin: 0 0 4px; font-weight: 700; color: var(--ink); }
+.fit ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fit li { padding-left: 10px; border-left: 3px solid; color: var(--ink2); }
+.fit li.helps { border-color: #8DB86A; } .fit li.hurts { border-color: #D08A63; }
+.fit-even { margin: 0; color: var(--ink2); }
+.fit-foot { margin: 6px 0 0; color: var(--ink2); font-size: 12.5px; }
+
+.sel-grid { display: grid; gap: 2px; margin: 6px 0 2px; font-size: 13px; }
+.sel-row { display: grid; grid-template-columns: 78px repeat(4, 1fr); gap: 2px; align-items: stretch; }
+.sel-row > span { align-self: center; font-weight: 700; color: var(--ink2); font-size: 12.5px; }
+.sel-row button { border: 1px solid transparent; background: #fff6; border-radius: 8px; padding: 6px 4px; min-height: 34px; font: 600 12.5px 'Nunito Sans', system-ui, sans-serif; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; text-align: center; }
+.sel-row.head button { background: none; color: var(--ink2); font-weight: 800; font-size: 12px; min-height: 28px; }
+.sel-row button.on { background: #E1EEE7; border-color: #A6C9BC; color: #1D5D63; }
+.sel-row.head button.on { background: none; border-color: transparent; border-bottom: 2.5px solid var(--teal); border-radius: 0; }
+.sel-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #3A2E25; flex: none; margin-right: 5px; vertical-align: -1px; }
+.sel-row .sel-dot { margin-right: 0; }
+.sel-even { color: var(--ink2); font-style: italic; font-weight: 500; }
+.sel-note { margin: 4px 0 0; font-size: 12.5px; color: var(--ink2); }
+.sel-card { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff7; }
+.sel-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.sel-card header > b { font: 650 15px Fraunces, Georgia, serif; }
+.sel-verdict { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--line); background: #FBF6EA; }
+.sel-card.even .sel-verdict { color: var(--ink2); font-weight: 600; }
+.sel-why { margin: 6px 0 4px; font-size: 13.5px; line-height: 1.45; }
+.sel-table { font-size: 12.5px; margin-top: 4px; }
+.sel-table th { font-size: 11.5px; text-align: right; padding: 0 4px 3px; vertical-align: bottom; line-height: 1.2; }
+.sel-table th[scope=row] { text-align: left; font-size: 13px; color: var(--ink); font-weight: 700; padding: 5px 4px 5px 0; border-top: 1px solid #EADFC6; white-space: nowrap; }
+.sel-table td { text-align: right; padding: 5px 4px; font-variant-numeric: tabular-nums; }
+.sel-table tr.fav th[scope=row] { color: #1D5D63; }
+.sel-table td.up { color: #3E6E26; font-weight: 800; } .sel-table td.down { color: #8E3F22; font-weight: 700; }
+.sel-few { color: #A3977F; font-style: italic; font-size: 11.5px; }
+.sel-measured { margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); }
+@media (max-width: 760px) {
+  .sel-row { grid-template-columns: 64px repeat(4, 1fr); }
+  .sel-row button { font-size: 11.5px; padding: 5px 2px; flex-direction: column; gap: 2px; }
+  .sel-table th { font-size: 10.5px; }
+}
