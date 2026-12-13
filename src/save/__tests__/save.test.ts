@@ -111,7 +111,7 @@ describe('save file format', () => {
 
   it('refuses saves from a newer version of the game, and things that are not saves', () => {
     expect(() => migrate({ ...file(), version: SAVE_VERSION + 1 })).toThrow(SaveError);
-    expect(() => migrate({ ...file(), app: 'something-else' })).toThrow(/Not an Island Evolution save/);
+    expect(() => migrate({ ...file(), app: 'something-else' })).toThrow(/Not a Calder Island save/);
     expect(() => migrate('hello')).toThrow(SaveError);
     expect(() => migrate({ app: 'island-evolution', version: 1 })).toThrow(/missing/);
   });

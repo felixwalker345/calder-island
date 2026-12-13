@@ -67,7 +67,7 @@ export function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input,textarea,select') || e.metaKey || e.ctrlKey || e.altKey || document.getElementById('titlescreen')) return;
-      if (e.key === 'r' || e.key === 'R') { setResearch(v => !v); setSandboxOpen(false); }
+      if ((e.key === 'r' || e.key === 'R') && !document.querySelector('.tour')) { setResearch(v => !v); setSandboxOpen(false); }
       else if (e.key === 'm' || e.key === 'M') sound.setMuted(!sound.isMuted());
       else if (e.key === 'Escape') setResearch(false);
     };

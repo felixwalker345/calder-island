@@ -91,8 +91,3 @@ export function cellIndex(g: FoodGrid, x: number, y: number): number {
   return j * g.w + i;
 }
 
-/** Habitat at a point from the fine island raster (used for conditions). */
-export function habitatAtPoint(x: number, y: number): HabitatId {
-  return getIsland().habitatAt(x, y);
-}
-

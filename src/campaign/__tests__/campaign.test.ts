@@ -186,6 +186,13 @@ describe('extinction summary', () => {
     expect(s.traits.changes).toHaveLength(3);
     expect(s.series.length).toBeLessThanOrEqual(161);
   });
+  it('calls a one-day wipe-out sudden, even when the last sample still had skinks', () => {
+    const d = (day: number, population: number): DayLike => ({ day, population, he: 0.5, p: { G: 0.5, L: 0.5, T: 0.5 }, dominantTrait: { G: 0.7, L: 0.7, T: 0.7 } });
+    const log = { deathsBetween: () => ({}), days: [], events: [], scripted: [], deathsByCause: {} } as unknown as Parameters<typeof buildSummary>[1];
+    const s = buildSummary([d(0, 40), d(60, 80), d(120, 91), d(121, 89)], log);
+    expect(s.story.join(' ')).not.toMatch(/gradual/);
+    expect(s.story.join(' ')).toMatch(/91 skinks were lost/);
+  });
   it('formats durations', () => {
     expect(duration(5)).toBe('5 days');
     expect(duration(120)).toBe('1 year');
