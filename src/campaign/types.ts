@@ -94,7 +94,7 @@ export interface ScenarioDef {
   setup: Partial<Pick<SimConfig, 'founders' | 'founderFreqs' | 'seed'>> & {
     points?: number;
     /** Island settings for this scenario only (a gentler first island, for example). Saved with the run. */
-    env?: Pick<EnvironmentOptions, 'foodScale' | 'randomEvents'>;
+    env?: Pick<EnvironmentOptions, 'foodScale' | 'randomEvents' | 'stressors'>;
   };
   durationDays: number;
   objectives: ObjectiveDef[];

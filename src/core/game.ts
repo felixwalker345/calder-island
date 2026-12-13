@@ -3,9 +3,9 @@
  * Fixed simulation timestep with interpolated rendering; the UI is refreshed a few times a second.
  */
 import type { Simulation } from '../simulation/simulation';
-import { type ClimateBias, type InterventionKind, type IslandEnvironment, type LandHabitat } from '../environment';
+import { INTERVENTIONS, type ClimateBias, type InterventionKind, type IslandEnvironment, type LandHabitat } from '../environment';
 import type { EnvEventKind } from '../simulation/types';
-import { appliedText, buildControls, refusalText, TARGET_HABITATS, type ControlsView, type GameMode } from './controls';
+import { appliedText, buildControls, HABITAT_NAME, refusalText, TARGET_HABITATS, type ControlsView, type GameMode } from './controls';
 import type { Organism, Season, SimEvent } from '../simulation/types';
 import { DAYS_PER_SEASON, DAYS_PER_YEAR, SECONDS_PER_DAY, TICKS_PER_DAY } from '../simulation/types';
 import { Renderer, drawPortrait } from '../rendering/renderer';
@@ -254,7 +254,8 @@ export class Game {
   /** Island-wide actions apply at once; habitat actions wait for a habitat to be picked. */
   chooseIntervention(kind: InterventionKind) {
     if (this.targeting === kind) { this.cancelTargeting(); return; }
-    const opt = this.env.interventionOptions().find(o => o.kind === kind)!;
+    const opt = this.env.interventionOptions().find(o => o.kind === kind);
+    if (!opt) return;
     if (!opt.available) { this.toast(refusalText(opt.cooldownDaysLeft > 0 ? 'onCooldown' : 'notEnoughPoints', opt.label), 'warn'); sound.cue('refuse'); return; }
     if (!opt.targetsHabitat) { this.intervene(kind, null); return; }
     this.targeting = kind; this.renderer.target = kind; this.publish();
@@ -262,9 +263,13 @@ export class Game {
   cancelTargeting() { this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null; this.publish(); }
   intervene(kind: InterventionKind, habitat: LandHabitat | null) {
     const r = this.env.applyIntervention({ kind, habitat: habitat ?? undefined });
-    const label = this.env.interventionOptions().find(o => o.kind === kind)!.label;
+    const label = INTERVENTIONS[kind].label;
     this.targeting = null; this.hoverHabitat = null; this.renderer.target = null; this.renderer.hoverHabitat = null;
-    if (r.ok) { this.toast(appliedText(kind, habitat), 'info'); this.renderer.flash(habitat, kind); sound.cue('intervene'); }
+    if (r.ok) {
+      const spec = INTERVENTIONS[kind], harsh = spec.effect === 'harm';
+      this.toast(appliedText(kind, habitat), 'info'); this.renderer.flash(habitat, kind); sound.cue(harsh ? 'stress' : 'intervene');
+      this.research.noteAction({ day: this.sim.day, kind, label: spec.label, harsh, habitat, habitatName: habitat ? HABITAT_NAME[habitat] : null, durationDays: spec.durationDays }, this.sim);
+    }
     else { this.toast(refusalText(r.reason, label), 'warn'); sound.cue('refuse'); }
     this.publish();
     return r;
@@ -380,6 +385,7 @@ export class Game {
       if (this.portrait && sel) { const o = this.sim.get(sel.id); drawPortrait(this.portrait, sel, o ? getIsland().habitatCodeAt(o.pos.x, o.pos.y) : 2, now); }
       this.fpsMeter?.(now);
       this.readEvents(); this.readEnvNotices(); this.readCampaign();
+      if (this.renderer.birds.drainCries() > 0 && this.screen === 'game') sound.cue('hawk');
       if (now - this.lastBirdRisk > 1) { this.lastBirdRisk = now; this.updateBirdRisk(); }
       const found = this.research.journal.entries.length;
       if (found > this.journalSeen && this.journalSeen >= 0 && this.screen === 'game') sound.cue('discovery');
@@ -490,5 +496,5 @@ function makeFpsMeter() {
 const randomSeed = () => (Math.random() * 1e9) | 0;
 
 export const CAUSE: Record<string, string> = {
-  starvation: 'starvation', oldAge: 'old age', exposure: 'exposure and accidents', predation: 'a bird of prey', cold: 'cold', heat: 'heat', eggFailed: 'the egg failed', event: 'a natural disaster',
+  starvation: 'starvation', oldAge: 'old age', exposure: 'accident or disease', predation: 'a bird of prey', cold: 'cold', heat: 'heat', fire: 'wildfire', eggFailed: 'the egg failed', event: 'a natural disaster',
 };

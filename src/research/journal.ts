@@ -90,7 +90,21 @@ interface Window {
   died: Set<number>;
   startP: Record<Locus, number>;
   startGen: number;
+  /** Set when the window follows a harsh action by the player: the cohort is the skinks living in that habitat. */
+  action?: { kind: string; day: number; habitatName: string };
 }
+
+/** How the journal describes each stressor the player can apply, with the habitat filled in. */
+const ACTION_PHRASE: Record<string, (h: string) => string> = {
+  graze: h => `the goats you let into the ${h}`,
+  drain: h => `damming the stream to the ${h}`,
+  clearCover: h => `clearing the cover in the ${h}`,
+  cullInsects: h => `trapping out the insects in the ${h}`,
+  hawkPerches: h => `the hawk perches you put up in the ${h}`,
+};
+
+/** The outcome of a player's harsh action, once the journal has judged who survived it. */
+export interface ActionVerdict { kind: string; day: number; text: string }
 
 interface AdaptCandidate { locus: Locus; dominant: boolean; label: string; startP: number; startGen: number; afterDay: number; survival: string }
 
@@ -121,6 +135,21 @@ export class Journal {
   private judged: { start: number; end: number; z: Record<Locus, number> }[] = [];
   private adapt: AdaptCandidate[] = [];
   private season = 0;
+  /** Outcomes judged since ResearchLog last collected them. Not saved: they are collected the same day. */
+  private verdicts: ActionVerdict[] = [];
+
+  /** Outcomes of harsh actions judged since the last call. */
+  takeVerdicts(): ActionVerdict[] { const v = this.verdicts; this.verdicts = []; return v; }
+
+  /**
+   * The player made conditions harsher in one habitat. Follow the skinks living there for the
+   * length of the action plus the aftermath, then compare who survived by look, as for a drought.
+   */
+  onAction(a: { kind: string; day: number; endDay: number; habitat: string; habitatName: string }, sim: JournalSim, latest: DaySample | undefined) {
+    const phrase = ACTION_PHRASE[a.kind]; if (!phrase) return;
+    this.openWindow(sim, latest, a.day, a.endDay, a.endDay + EVENT_AFTERMATH, phrase(a.habitatName.toLowerCase()), undefined,
+      { habitat: a.habitat, action: { kind: a.kind, day: a.day, habitatName: a.habitatName.toLowerCase() } });
+  }
 
   /** JSON-safe snapshot. Uses no RNG and caches nothing from sim.events, so this is the whole state. */
   toJSON(): JournalData {
@@ -245,11 +274,12 @@ export class Journal {
     });
   }
 
-  private openWindow(sim: JournalSim, s: DaySample | undefined, startDay: number, endDay: number, judgeDay: number, label: string, env?: EnvEventKind) {
+  private openWindow(sim: JournalSim, s: DaySample | undefined, startDay: number, endDay: number, judgeDay: number, label: string, env?: EnvEventKind,
+    extra: { habitat?: string; action?: Window['action'] } = {}) {
     if (!s || s.population === 0) return;
     const cohort = new Map<number, Genotype>();
-    for (const o of sim.organisms) if (o.alive && o.stage !== 'egg') cohort.set(o.id, o.genotype);
-    this.windows.push({ label, env, startDay, endDay, judgeDay, cohort, died: new Set(), startP: { G: s.p.G ?? 0, L: s.p.L ?? 0, T: s.p.T ?? 0 }, startGen: s.generation });
+    for (const o of sim.organisms) if (o.alive && o.stage !== 'egg' && (!extra.habitat || o.habitat === extra.habitat)) cohort.set(o.id, o.genotype);
+    this.windows.push({ label, env, startDay, endDay, judgeDay, cohort, died: new Set(), startP: { G: s.p.G ?? 0, L: s.p.L ?? 0, T: s.p.T ?? 0 }, startGen: s.generation, ...(extra.action ? { action: extra.action } : {}) });
   }
 
   /** Compare death rates of the two looks at each gene with a two-proportion z-test. */
@@ -272,18 +302,28 @@ export class Journal {
       if (Math.abs(rD - rR) < SEL_MIN_GAP || Math.max(dD, dR) < SEL_MIN_DEATHS) continue;
       if (Math.abs(z) >= SEL_MIN_Z && (!best || Math.abs(z) > Math.abs(best.z))) best = { l, z, nD, dD, nR, dR };
     }
-    if (!best) return;
+    const act = w.action;
+    if (!best) {
+      if (act) {
+        const n = w.cohort.size, dead = [...w.cohort.keys()].filter(id => w.died.has(id)).length;
+        this.verdicts.push({ kind: act.kind, day: act.day, text: n < 2 * SEL_MIN_GROUP
+          ? `Result: only ${n} skink${n === 1 ? ' was' : 's were'} living in the ${act.habitatName} when it began, too few to compare.`
+          : `Result: ${dead} of the ${n} skinks living in the ${act.habitatName} died, but no look survived clearly better than another.` });
+      }
+      return;
+    }
     const { l, nD, dD, nR, dR } = best;
     const favDominant = dD / nD < dR / nR;
     const [fav, unfav] = [look(l, favDominant), look(l, !favDominant)];
     const [nF, dF, nU, dU] = favDominant ? [nD, dD, nR, dR] : [nR, dR, nD, dD];
     const survival = `${pct(1 - dF / nF)} of ${fav} skinks survived it, against ${pct(1 - dU / nU)} of ${unfav} ones`;
+    if (act) this.verdicts.push({ kind: act.kind, day: act.day, text: `Result: in the ${act.habitatName}, ${survival}. Watch whether ${alleleName(l, favDominant)} now rises.` });
     this.adapt.push({ locus: l, dominant: favDominant, label: w.label, startP: favDominant ? w.startP[l] : 1 - w.startP[l], startGen: w.startGen, afterDay: w.endDay, survival });
     if (this.has('selection')) return;
     this.add({
       id: 'selection', day: s.day, title: `${cap(w.label)} favoured ${fav} skinks`,
-      evidence: `Of the skinks alive when it began, ${dU} of ${nU} ${unfav} skinks died (${pct(dU / nU)}), but only ${dF} of ${nF} ${fav} skinks (${pct(dF / nF)}). A gap this big is unlikely to be luck alone.`,
-      meaning: `In these conditions ${fav} skinks were more likely to survive, so they will leave more offspring, and ${alleleName(l, favDominant)} should become more common. The environment did not change any skink; it changed who survived.`,
+      evidence: `Of the skinks ${act ? `living in the ${act.habitatName}` : 'alive'} when it began, ${dU} of ${nU} ${unfav} skinks died (${pct(dU / nU)}), but only ${dF} of ${nF} ${fav} skinks (${pct(dF / nF)}). A gap this big is unlikely to be luck alone.`,
+      meaning: `In these conditions ${fav} skinks were more likely to survive, so they will leave more offspring, and ${alleleName(l, favDominant)} should become more common. The environment did not change any skink; it changed who survived.${act ? ' You applied this pressure yourself: that is an experiment in selection.' : ''}`,
       terms: ['naturalSelection', 'fitness', 'phenotype', 'alleleFrequency'], link: { tab: 'traits', locus: l, day: w.startDay },
     });
   }
@@ -309,7 +349,7 @@ export class Journal {
   private checkDrift(s: DaySample, all: readonly DaySample[]) {
     if (this.has('drift') || s.population > DRIFT_MAX_POP) return;
     const from = s.day - DRIFT_DAYS;
-    if (from < 0 || this.windows.some(w => w.startDay < s.day && w.judgeDay > from && w.env)) return;
+    if (from < 0 || this.windows.some(w => w.startDay < s.day && w.judgeDay > from && (w.env || w.action))) return;
     let then: DaySample | undefined;
     for (let i = all.length - 1; i >= 0; i--) {
       const d = all[i];

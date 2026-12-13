@@ -117,7 +117,9 @@ export const SCENARIOS: ScenarioDef[] = [
     // The gentle first island: no random storms, droughts or heatwaves (scripted
     // events and the seasons still run), and enough founders that a first-time
     // player is not one bad winter from extinction. Hazards arrive in scenario 2.
-    setup: { founders: 20, points: 60, env: { randomEvents: false } },
+    // The harsh actions are held back too: this scenario is about inheritance, and
+    // twenty founders cannot take deliberate pressure. They unlock from scenario 2.
+    setup: { founders: 20, points: 60, env: { randomEvents: false, stressors: false } },
     durationDays: 120,
     objectives: [
       reach(30, { hint: 'Skinks breed in spring and summer. Food drops near the skinks help mothers lay bigger clutches.' }),

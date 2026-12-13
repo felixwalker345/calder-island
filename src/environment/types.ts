@@ -87,7 +87,13 @@ export type InterventionKind =
   | 'buildShelter'
   | 'restoreVegetation'
   | 'firebreak'
-  | 'seedClouds';
+  | 'seedClouds'
+  // stressors: the player makes conditions harsher to apply selection on purpose
+  | 'graze'
+  | 'drain'
+  | 'clearCover'
+  | 'cullInsects'
+  | 'hawkPerches';
 
 export interface InterventionCommand {
   kind: InterventionKind;
@@ -105,7 +111,7 @@ export interface ActiveIntervention {
 export interface InterventionResult {
   ok: boolean;
   cost: number;
-  reason?: 'notEnoughPoints' | 'onCooldown' | 'needsHabitat';
+  reason?: 'notEnoughPoints' | 'onCooldown' | 'needsHabitat' | 'notAllowed';
   pointsLeft: number;
 }
 
@@ -159,4 +165,6 @@ export interface EnvironmentOptions {
   foodCellSize?: number;
   /** Multiplies every habitat's food capacity (balance knob). Cells then hold up to this much. */
   foodScale?: number;
+  /** Let the player use the harsh actions (stressors). Off for the first campaign scenario. */
+  stressors?: boolean;
 }

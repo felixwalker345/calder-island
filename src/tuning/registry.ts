@@ -275,6 +275,16 @@ const ACTION_EFFECT_SPECS: Record<string, [string, Spec]> = {
   firebreakRateMultiplier: ['firebreak', { label: 'Fire chance left', min: 0, max: 1, unit: '×' }],
   firebreakSpreadMultiplier: ['firebreak', { label: 'Fire spread left', min: 0, max: 1, unit: '×' }],
   seedCloudsRain: ['seedClouds', { label: 'Extra rain', min: 0, max: 15, unit: 'mm/day' }],
+  grazeInstant: ['graze', { label: 'Plants eaten at once', min: 0, max: 1, help: 'Share of the habitat\'s full plant cover.' }],
+  grazeTarget: ['graze', { label: 'Plants can regrow to at most', min: 0, max: 1, unit: '×', help: 'Share of the normal level while the goats are in.' }],
+  grazeDeclineRate: ['graze', { label: 'Plants stripped per day', min: 0, max: 0.5 }],
+  drainMoistureCap: ['drain', { label: 'Ground dried down to', min: 0, max: 0.5 }],
+  drainRate: ['drain', { label: 'Drying speed per day', min: 0, max: 1 }],
+  drainInfiltration: ['drain', { label: 'Rain that still soaks in', min: 0, max: 1, unit: '×' }],
+  clearCoverLoss: ['clearCover', { label: 'Cover taken away', min: 0, max: 1 }],
+  cullFoodLeft: ['cullInsects', { label: 'Food left at once', min: 0, max: 1, unit: '×' }],
+  cullCapacity: ['cullInsects', { label: 'Food capacity while it lasts', min: 0, max: 1, unit: '×' }],
+  perchPredation: ['hawkPerches', { label: 'Bird attacks near the perches', min: 1, max: 5, unit: '×' }],
 };
 const actionName = (k: string) => String((INTERVENTIONS as unknown as Record<string, Obj>)[k]?.label ?? k);
 for (const [k, [action, spec]] of Object.entries(ACTION_EFFECT_SPECS)) if (k in IE) field(`effect.${k}`, 'interventions', actionName(action), IE, k, spec);

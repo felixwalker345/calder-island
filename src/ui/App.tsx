@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Game, type UiState } from '../core/game';
 import { Toolbar } from './Toolbar';
 import { Inspector } from './Inspector';
@@ -13,6 +13,8 @@ import { JournalNote } from '../research/JournalTab';
 import { sound } from '../audio/sound';
 import { Tutorial } from './Tutorial';
 import { tourSeen } from '../tutorial/tour';
+import { busiestHabitat, type IslandView } from '../research/SelectionTab';
+import type { SelectionHabitat } from '../research/selectionStats';
 
 const EMPTY = { version: 0 } as UiState;
 
@@ -41,8 +43,14 @@ export function App() {
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [tab, setTab] = useState<ResearchTab>('population');
+  const [selHabitat, setSelHabitat] = useState<SelectionHabitat>('grassland');
+  const island = useMemo<IslandView | null>(() => game && { contextIn: h => game.env.fitnessContextIn(h), organisms: () => game.sim.organisms }, [game]);
   useEffect(() => { document.body.classList.toggle('research-open', research); }, [research]);
-  const openResearch = (t?: ResearchTab) => { if (t) setTab(t); setResearch(true); setSandboxOpen(false); setEditorOpen(false); };
+  const openResearch = (t?: ResearchTab, h?: SelectionHabitat) => {
+    if (t) setTab(t);
+    if (t === 'selection' && game) setSelHabitat(h ?? busiestHabitat(game.sim.organisms));
+    setResearch(true); setSandboxOpen(false); setEditorOpen(false);
+  };
   useEffect(() => { if (research) game?.researchOpened(); }, [research, game]);
   const [leaving, setLeaving] = useState(false);
   /** The scenario result the player chose to close ("keep watching"). */
@@ -92,13 +100,13 @@ export function App() {
         </div>
         {!wide && ui.campaign && ui.campaign.status !== 'briefing' && !inspecting && !research && <div className="card" id="goals-m"><ObjectivesCard c={ui.campaign} compact collapsible /></div>}
         <Toolbar game={game} ui={ui} onLeave={() => setLeaving(true)} sandboxOpen={sandboxOpen} toggleSandbox={() => { setSandboxOpen(o => !(o || editorOpen)); setEditorOpen(false); setResearch(false); }} />
-        {inspecting && !(research && !wide) && <Inspector game={game} ui={ui} />}
+        {inspecting && !(research && !wide) && <Inspector game={game} ui={ui} onCompare={h => openResearch('selection', h)} />}
         {ui.mode === 'sandbox' && sandboxOpen && !research && <SandboxPanel game={game} ui={ui} onClose={() => setSandboxOpen(false)} onEditor={() => { setSandboxOpen(false); setEditorOpen(true); }} />}
         {ui.mode === 'sandbox' && editorOpen && !research && <EditorPanel game={game} onClose={() => setEditorOpen(false)} />}
         {!ui.extinct && !(research && !wide) && (wide ? !editorOpen : (!inspecting && !((sandboxOpen || editorOpen) && ui.mode === 'sandbox'))) && <FieldKit game={game} ui={ui} shift={inspecting && wide ? 350 : 246} />}
         {!research && <PopulationCard ui={ui} onResearch={() => openResearch()} />}
-        {!research && !ui.extinct && !editorOpen && !(sandboxOpen && !wide) && <JournalNote log={game.research} onRead={() => openResearch('journal')} />}
-        {research && <ResearchPanel log={game.research} tab={tab} setTab={setTab} onClose={() => setResearch(false)} />}
+        {!research && !ui.extinct && !editorOpen && !(sandboxOpen && !wide) && !(inspecting && !wide) && <JournalNote log={game.research} onRead={() => openResearch('journal')} />}
+        {research && <ResearchPanel log={game.research} tab={tab} setTab={setTab} onClose={() => setResearch(false)} island={island!} habitat={selHabitat} setHabitat={setSelHabitat} />}
         <div className="toasts" aria-live="polite">{ui.toasts.map(t => <div key={t.id} className={'card toast ' + t.tone}>{t.text}</div>)}</div>
         {ui.extinct && !research && game.summary() && <EndSummaryCard game={game} ui={ui} s={game.summary()!} onNotes={() => openResearch('timeline')} />}
         {ui.campaign?.status === 'briefing' && <Briefing game={game} c={ui.campaign} />}

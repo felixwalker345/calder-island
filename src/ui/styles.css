@@ -99,6 +99,35 @@ td.g { font: 650 15px Fraunces, Georgia, serif; text-align: center; width: 56px;
 .effects { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .effect { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; background: rgba(251, 246, 234, .92); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px 3px 6px; box-shadow: 0 3px 10px rgba(10, 35, 48, .18); }
 .effect .i { width: 16px; height: 16px; } .effect b { color: var(--teal); }
+/* help / harder switch: harsh actions wear a muted rust so they read as pressure, not as help */
+.kitside { display: flex; flex-direction: column; gap: 3px; flex: none; }
+.kitside button { border: 1px solid var(--line); background: #FFFDF6; color: var(--ink2); border-radius: 8px; font: 700 11px/1 'Nunito Sans', sans-serif; padding: 6px 8px; min-width: 56px; cursor: pointer; }
+.kitside button:hover { background: var(--paper2); }
+.kitside .help.on { background: #E3F0EC; border-color: #7FB2AE; color: #1D5D63; }
+.kitside .harm.on { background: #F6E1D6; border-color: #C08A70; color: #8E4A30; }
+#kit.harsh .tools { border-left-color: #D9B8A6; }
+#kit.harsh .tool { color: #5A3A2C; }
+#kit.harsh .tool.off { color: #B39C90; }
+#kit.harsh .tool .cost { color: #8E4A30; background: #F4DCCB; }
+#kit.harsh .tool .cost.wait { color: #FBF6EA; background: #6B6152; }
+#kit.harsh .tool.armed { background: #FBEBE2; border-color: #A4503A; box-shadow: inset 0 0 0 1px #A4503A; }
+#kit.harsh .tool .live { background: #A4503A; }
+.tip.harsh h3 { color: #7A3B2A; }
+.tip .why { color: var(--ink2); font-size: 12.5px; }
+.targetbar.harsh { border-color: #A4503A; }
+.targetbar.harsh .chip:hover, .targetbar.harsh .chip.on { border-color: #A4503A; background: #FBEBE2; }
+.effect.harsh { border-color: #D9B8A6; } .effect.harsh b { color: #8E4A30; } .effect.harsh .i { color: #8E4A30; }
+/* field notes: what the player did */
+.r-key .k.stress { border-left: 2px dotted #A4503A; }
+.r-mark.stress { stroke: #A4503A; stroke-dasharray: 2 3; opacity: .75; stroke-width: 1.5; }
+.r-key .k.pin.action { background: #2F7F86; border-radius: 2px; } .r-key .k.pin.action.harsh { background: #A4503A; }
+.r-notes li.action button { border-left-color: #2F7F86; } .r-notes li.action.harsh button { border-left-color: #A4503A; }
+@media (max-width: 760px) {
+  /* phone: a slim switch, and slightly narrower tools, so the dock keeps its height and width */
+  .kitside { gap: 2px; }
+  .kitside button { min-width: 0; width: 46px; padding: 0; height: 23px; font-size: 10.5px; border-radius: 7px; }
+  #kit .tool { width: 41px; } #kit .pts { width: 38px; height: 38px; }
+}
 
 /* ---------- sandbox */
 #sandbox { right: 16px; top: 76px; width: 284px; padding: 12px 14px 14px; max-height: calc(100vh - 92px - 140px); overflow: auto; animation: in .2s ease-out; }
@@ -237,6 +266,7 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
 .r-pin.mutation { bottom: 28px; background: #7B5EA7; }
 .r-pin.lost, .r-pin.extinction { bottom: 28px; background: #3A2E25; border-radius: 2px; transform: rotate(45deg); }
 .r-pin.bottleneck { bottom: 16px; width: 16px; height: 16px; margin-left: -8px; background: #7A3B2E; }
+.r-pin.action { bottom: 40px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 2px; background: #2F7F86; } .r-pin.action.harsh { background: #A4503A; }
 .r-pin:hover { transform: scale(1.35); z-index: 1; } .r-pin.lost:hover { transform: rotate(45deg) scale(1.35); }
 .r-now { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--teal); }
 .r-notes { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
@@ -530,6 +560,50 @@ input[type=range]:focus-visible { outline: 2px solid var(--teal); outline-offset
 .ts-howto .link { color: #FBF6EA; font-size: 14px; text-shadow: inherit; }
 @media (prefers-reduced-motion: reduce) { .tour-card, .tour-spot { animation: none; transition: none; } }
 
+/* ---------------------------------------------------------------- selection: how traits fare where they live */
+.doing.dead .why { display: block; font-weight: 500; color: var(--ink2); font-size: 13px; margin-top: 2px; }
+.fitchip { display: inline-block; font-size: 11.5px; font-weight: 800; letter-spacing: .02em; padding: 1px 7px; border-radius: 99px; border: 1px solid; }
+.fitchip.helps { color: #3E6E26; background: #E6F0D9; border-color: #A9C98E; }
+.fitchip.hurts { color: #8E3F22; background: #F6E3D6; border-color: #DDAA8C; }
+.fitchip.even { color: var(--ink2); background: #F1E7D2; border-color: var(--line); font-weight: 700; }
+.fit { margin: 8px 2px 2px; font-size: 13px; line-height: 1.4; }
+.fit-where { margin: 0 0 4px; font-weight: 700; color: var(--ink); }
+.fit ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.fit li { padding-left: 10px; border-left: 3px solid; color: var(--ink2); }
+.fit li.helps { border-color: #8DB86A; } .fit li.hurts { border-color: #D08A63; }
+.fit-even { margin: 0; color: var(--ink2); }
+.fit-foot { margin: 6px 0 0; color: var(--ink2); font-size: 12.5px; }
+
+.sel-grid { display: grid; gap: 2px; margin: 6px 0 2px; font-size: 13px; }
+.sel-row { display: grid; grid-template-columns: 78px repeat(4, 1fr); gap: 2px; align-items: stretch; }
+.sel-row > span { align-self: center; font-weight: 700; color: var(--ink2); font-size: 12.5px; }
+.sel-row button { border: 1px solid transparent; background: #fff6; border-radius: 8px; padding: 6px 4px; min-height: 34px; font: 600 12.5px 'Nunito Sans', system-ui, sans-serif; color: var(--ink); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 5px; text-align: center; }
+.sel-row.head button { background: none; color: var(--ink2); font-weight: 800; font-size: 12px; min-height: 28px; }
+.sel-row button.on { background: #E1EEE7; border-color: #A6C9BC; color: #1D5D63; }
+.sel-row.head button.on { background: none; border-color: transparent; border-bottom: 2.5px solid var(--teal); border-radius: 0; }
+.sel-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid #3A2E25; flex: none; margin-right: 5px; vertical-align: -1px; }
+.sel-row .sel-dot { margin-right: 0; }
+.sel-even { color: var(--ink2); font-style: italic; font-weight: 500; }
+.sel-note { margin: 4px 0 0; font-size: 12.5px; color: var(--ink2); }
+.sel-card { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff7; }
+.sel-card header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.sel-card header > b { font: 650 15px Fraunces, Georgia, serif; }
+.sel-verdict { display: inline-flex; align-items: center; font-size: 12.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--line); background: #FBF6EA; }
+.sel-card.even .sel-verdict { color: var(--ink2); font-weight: 600; }
+.sel-why { margin: 6px 0 4px; font-size: 13.5px; line-height: 1.45; }
+.sel-table { font-size: 12.5px; margin-top: 4px; }
+.sel-table th { font-size: 11.5px; text-align: right; padding: 0 4px 3px; vertical-align: bottom; line-height: 1.2; }
+.sel-table th[scope=row] { text-align: left; font-size: 13px; color: var(--ink); font-weight: 700; padding: 5px 4px 5px 0; border-top: 1px solid #EADFC6; white-space: nowrap; }
+.sel-table td { text-align: right; padding: 5px 4px; font-variant-numeric: tabular-nums; }
+.sel-table tr.fav th[scope=row] { color: #1D5D63; }
+.sel-table td.up { color: #3E6E26; font-weight: 800; } .sel-table td.down { color: #8E3F22; font-weight: 700; }
+.sel-few { color: #A3977F; font-style: italic; font-size: 11.5px; }
+.sel-measured { margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); }
+@media (max-width: 760px) {
+  .sel-row { grid-template-columns: 64px repeat(4, 1fr); }
+  .sel-row button { font-size: 11.5px; padding: 5px 2px; flex-direction: column; gap: 2px; }
+  .sel-table th { font-size: 10.5px; }
+}
 /* ---------------------------------------------------------------- environment editor (sandbox) */
 #editor { right: 16px; top: 76px; width: 380px; padding: 12px 14px 14px; max-height: calc(100vh - 92px - 200px); display: flex; flex-direction: column; animation: in .2s ease-out; }
 #editor h2 { font: 650 20px/1.1 Fraunces, Georgia, serif; margin: 0; }

@@ -45,7 +45,7 @@ export type Sex = 'female' | 'male';
 export type LifeStage = 'egg' | 'hatchling' | 'juvenile' | 'adult' | 'elder';
 export type BehaviourState =
   | 'wander' | 'seekFood' | 'eat' | 'rest' | 'bask' | 'seekShelter' | 'seekMate' | 'court' | 'nest';
-export type DeathCause = 'starvation' | 'oldAge' | 'exposure' | 'predation' | 'cold' | 'heat' | 'eggFailed' | 'event';
+export type DeathCause = 'starvation' | 'oldAge' | 'exposure' | 'predation' | 'cold' | 'heat' | 'fire' | 'eggFailed' | 'event';
 
 export interface Organism {
   readonly id: number;
@@ -89,6 +89,8 @@ export interface Organism {
   alive: boolean;
   deathDay?: number;
   deathCause?: DeathCause;
+  /** Why, in a sentence that ties the death to the skink's traits ("Green skink on brown, dry ground..."). */
+  deathNote?: string;
 }
 
 // ---------------------------------------------------------------- environment contract
@@ -175,7 +177,7 @@ export interface SimConfig {
 
 export type SimEvent =
   | { kind: 'birth'; day: number; id: number; motherId: number; fatherId: number }
-  | { kind: 'death'; day: number; id: number; cause: DeathCause }
+  | { kind: 'death'; day: number; id: number; cause: DeathCause; note?: string }
   | { kind: 'mutation'; day: number; id: number; locus: string; from: string; to: string }
   | { kind: 'env'; day: number; event: EnvEvent }
   | { kind: 'extinction'; day: number }

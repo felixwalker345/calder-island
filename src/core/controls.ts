@@ -18,6 +18,8 @@ export interface InterventionView {
   description: string;
   cost: number;
   tier: 'minor' | 'moderate' | 'major';
+  /** help makes life easier; harm is a stressor the player applies on purpose. */
+  effect: 'help' | 'harm';
   durationDays: number;
   cooldownDays: number;
   targetsHabitat: boolean;
@@ -30,9 +32,9 @@ export interface InterventionView {
   blocked: string | null;
 }
 
-export interface ActiveEffectView { kind: InterventionKind; label: string; habitat: LandHabitat | null; habitatName: string | null; daysLeft: number }
+export interface ActiveEffectView { kind: InterventionKind; effect: 'help' | 'harm'; label: string; habitat: LandHabitat | null; habitatName: string | null; daysLeft: number }
 
-export interface HabitatChip { id: LandHabitat; name: string; food: number; moisture: number; vegetation: number; shelter: number; irrigated: boolean }
+export interface HabitatChip { id: LandHabitat; name: string; food: number; moisture: number; vegetation: number; shelter: number; irrigated: boolean; drained: boolean; birdPressure: number }
 
 /** Player-facing event names in the order the sandbox lists them. */
 export const SANDBOX_EVENTS: { kind: EnvEventKind; label: string; hint: string }[] = [
@@ -57,6 +59,8 @@ export interface ControlsView {
   pointsMax: number;
   regenPerDay: number;
   interventions: InterventionView[];
+  /** Whether the harsh actions are offered (off in the first campaign scenario). */
+  stressors: boolean;
   active: ActiveEffectView[];
   habitats: HabitatChip[];
   /** Island-wide readings for the sandbox dials. */
@@ -78,7 +82,7 @@ export function buildControls(env: IslandEnvironment): ControlsView {
     const affordable = points >= o.cost;
     const blocked = left > 0 ? `Ready again in ${plural(left, 'day')}` : !affordable ? `Needs ${Math.ceil(o.cost - points)} more points` : null;
     return {
-      kind: o.kind, label: spec.label, description: spec.description, cost: spec.cost, tier: spec.tier,
+      kind: o.kind, label: spec.label, description: spec.description, cost: spec.cost, tier: spec.tier, effect: spec.effect,
       durationDays: spec.durationDays, cooldownDays: spec.cooldownDays, targetsHabitat: spec.targetsHabitat,
       affordable, cooldownDaysLeft: left, cooldownFraction: spec.cooldownDays ? Math.min(1, o.cooldownDaysLeft / spec.cooldownDays) : 0,
       available: o.available, blocked,
@@ -87,11 +91,12 @@ export function buildControls(env: IslandEnvironment): ControlsView {
   const day = env.day;
   const active = env.activeInterventions
     .filter(a => a.endDay > day)
-    .map(a => ({ kind: a.kind, label: INTERVENTIONS[a.kind].label, habitat: a.habitat, habitatName: a.habitat ? names[a.habitat] : null, daysLeft: Math.max(1, Math.ceil(a.endDay - day)) }));
+    .map(a => ({ kind: a.kind, effect: INTERVENTIONS[a.kind].effect, label: INTERVENTIONS[a.kind].label, habitat: a.habitat, habitatName: a.habitat ? names[a.habitat] : null, daysLeft: Math.max(1, Math.ceil(a.endDay - day)) }));
   const habitats = env.habitatReports().map(r => ({
     id: r.id, name: r.name, food: r.meanFood / env.options.foodScale, moisture: r.moisture,
     vegetation: r.vegetation / HABITATS[r.id].maxVegetation,
-    shelter: Math.min(1, HABITATS[r.id].shelter + r.shelterBonus), irrigated: r.irrigated,
+    shelter: Math.max(0, Math.min(1, HABITATS[r.id].shelter + r.shelterBonus)), irrigated: r.irrigated,
+    drained: r.drained, birdPressure: r.birdPressure,
   }));
   const running = env.activeEvents;
   const events = SANDBOX_EVENTS.map(e => {
@@ -101,7 +106,7 @@ export function buildControls(env: IslandEnvironment): ControlsView {
     return { ...e, running: !!mine, daysLeft: mine ? Math.max(1, Math.ceil(mine.endDay - day)) : 0, blocked };
   });
   return {
-    points, pointsMax: POINTS.max, regenPerDay: POINTS.regenPerDay, interventions, active, habitats,
+    points, pointsMax: POINTS.max, regenPerDay: POINTS.regenPerDay, interventions, stressors: env.stressorsAllowed, active, habitats,
     temperature: env.temperature, rainfallMm: env.rainfallMm, bias: env.climateBias, biasLimits: CLIMATE_BIAS_LIMITS, events,
   };
 }
@@ -111,6 +116,7 @@ export function refusalText(reason: string | undefined, label: string): string {
   if (reason === 'notEnoughPoints') return `Not enough points for ${label.toLowerCase()} yet.`;
   if (reason === 'onCooldown') return `${label} needs time before it can be used again.`;
   if (reason === 'needsHabitat') return `Choose a habitat for ${label.toLowerCase()}.`;
+  if (reason === 'notAllowed') return `${label} is not part of this scenario.`;
   return `${label} could not be used.`;
 }
 
@@ -124,6 +130,11 @@ export function appliedText(kind: InterventionKind, habitat: LandHabitat | null)
     case 'restoreVegetation': return `Seedlings planted in the ${where}. Plants will regrow faster there.`;
     case 'firebreak': return `Firebreaks cut. Wildfires are less likely and will spread less for ${INTERVENTIONS.firebreak.durationDays} days.`;
     case 'seedClouds': return 'Clouds seeded. Expect extra rain across the island for the next week.';
+    case 'graze': return `Goats let into the ${where}. Plants will thin out there for ${INTERVENTIONS.graze.durationDays} days.`;
+    case 'drain': return `The stream to the ${where} is dammed. It will dry out over the coming weeks.`;
+    case 'clearCover': return `Logs and brush cleared from the ${where}: fewer places to hide.`;
+    case 'cullInsects': return `Insects trapped out of the ${where}. Food there is scarce for a while.`;
+    case 'hawkPerches': return `Hawk perches put up in the ${where}. Watch which skinks the birds catch.`;
   }
 }
 
