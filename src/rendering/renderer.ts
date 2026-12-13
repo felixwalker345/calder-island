@@ -360,7 +360,7 @@ export class Renderer {
     const la = clamp(1.9 - (cam.z / this.fitZ) * 0.9, 0, 0.85);
     if (la > 0.02) {
       g.save(); g.globalAlpha = la; g.font = 'italic 500 16px Fraunces, Georgia, serif'; g.textAlign = 'center';
-      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Wren Island', 800, 108]] as [string, number, number][]) {
+      for (const [n, x, y] of [['Rocky uplands', 505, 235], ['Woodland', 1135, 360], ['Grassland', 880, 665], ['Wetlands', 470, 575], ['Calder Island', 800, 108]] as [string, number, number][]) {
         const sx = (x - cam.x) * cam.z + cw / 2 + this.offX, sy = (y - cam.y) * cam.z + ch / 2 + this.offY;
         g.lineWidth = 3.5; g.strokeStyle = 'rgba(251,246,234,.75)'; g.strokeText(n, sx, sy); g.fillStyle = INK; g.fillText(n, sx, sy);
       }

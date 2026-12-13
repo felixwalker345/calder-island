@@ -116,6 +116,13 @@ describe('save file format', () => {
     expect(() => migrate({ app: 'island-evolution', version: 1 })).toThrow(/missing/);
   });
 
+  it('renames the island in timeline text from saves made before the rename', () => {
+    const f = decode(encode(file())) as ReturnType<typeof file>;
+    f.research.moments.push({ day: 3, kind: 'extinction', title: 'Extinction', detail: 'The last skink on Wren Island died.' });
+    const m = migrate(f).research.moments.at(-1)!;
+    expect(m.detail).toBe('The last skink on Calder Island died.');
+  });
+
   it('restores without a journal field (saves from before the journal), starting a fresh journal', () => {
     const r = newRun(4);
     play(r, 200);

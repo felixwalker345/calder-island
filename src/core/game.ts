@@ -194,7 +194,7 @@ export class Game {
     // come back paused, so nothing happens before the player has had a look
     this.speed = 0;
     if (this.sim.extinct || this.campaign?.status === 'briefing') this.publish();
-    else this.toast('Welcome back to Wren Island. Press play when you are ready.', 'info');
+    else this.toast('Welcome back to Calder Island. Press play when you are ready.', 'info');
     return true;
   }
 
@@ -323,7 +323,7 @@ export class Game {
       if (e.kind === 'birth' && !this.firstHatchShown) { this.firstHatchShown = true; this.toast('The first eggs have hatched. Click a hatchling to see what it inherited.', 'info'); }
       else if (e.kind === 'mutation') { sound.cue('mutation'); this.toast(`New variation: an egg of skink No. ${String(s.get(e.id)?.motherId ?? '?')} carries a mutation, ${e.from} to ${e.to}`, 'info'); }
       else if (e.kind === 'death' && e.id === this.renderer.selectedId) { this.toast(`Skink No. ${e.id} has died (${CAUSE[e.cause]})`, 'warn'); sound.cue('loss'); }
-      else if (e.kind === 'extinction') { this.toast('The last skink on Wren Island has died.', 'warn'); sound.cue('extinct'); }
+      else if (e.kind === 'extinction') { this.toast('The last skink on Calder Island has died.', 'warn'); sound.cue('extinct'); }
     }
   }
 

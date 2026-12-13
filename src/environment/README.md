@@ -1,6 +1,6 @@
 # Environment layer
 
-Headless, deterministic environment for Wren Island: habitats, seasons, weather
+Headless, deterministic environment for Calder Island: habitats, seasons, weather
 drift, events, intervention points and the selection pressures they create.
 Implements `EnvironmentModel` from `src/simulation/types.ts`. No DOM, no
 `Math.random`, no `Date.now`; all randomness comes from the `Rng` passed in.

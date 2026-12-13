@@ -38,11 +38,11 @@ export function TitleScreen({ game, ui }: { game: Game; ui: UiState }) {
   const [page, setPage] = useState<'home' | 'campaign'>('home');
   const stars = totalStars(ui.progress);
   return (
-    <div id="titlescreen" role="dialog" aria-modal="true" aria-label="Wren Island">
+    <div id="titlescreen" role="dialog" aria-modal="true" aria-label="Calder Island">
       <SoundToggle />
       {page === 'home' ? (
         <div className="ts-plate">
-          <h1>Wren Island</h1>
+          <h1>Calder Island</h1>
           <p className="ts-sub">A small island, one species of skink, and the slow work of evolution. You shape the island; the skinks do the rest.</p>
           {ui.saved && <ContinueButton s={ui.saved} onClick={() => game.continueSaved()} />}
           <div className="ts-modes">

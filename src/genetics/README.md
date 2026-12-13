@@ -1,6 +1,6 @@
 # Genetics engine
 
-Headless, UI-free population genetics for Wren Island skinks. No DOM, no React.
+Headless, UI-free population genetics for Calder Island skinks. No DOM, no React.
 
 - `types.ts` – loci G/g (colour), L/l (size), T/t (tail); `Genotype`, `Phenotype`, `MutationEvent`.
 - `genotype.ts` – `phenotypeOf` (complete dominance), `parseGenotype("GgLlTt")`, `genotypeToString`, `randomGenotype(rng, freqs)`. Genotypes are deeply frozen.

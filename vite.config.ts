@@ -3,8 +3,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
-  // Served from https://felixwalker345.github.io/island-evolution/ on GitHub Pages.
-  base: '/island-evolution/',
+  // Served from https://felixwalker345.github.io/calder-island/ on GitHub Pages.
+  // A relative base works under any repo name, so the site keeps working
+  // while the repo is renamed (and after any future rename).
+  base: './',
   plugins: [react()],
   test: {
     environment: 'node',
