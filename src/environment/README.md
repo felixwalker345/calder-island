@@ -42,7 +42,7 @@ Two ways to apply selection in the simulation:
 | Habitat dynamics | `environment.ts` | Moisture (rain in, evaporation out), vegetation (follows moisture and temperature), ground colour (green, straw, bare rock, ash), food capacity and regrowth |
 | Food grid | `foodGrid.ts` | 20-unit cells over the island map, each with a habitat, food, burn scar, shelter from nearby trees and rocks, and a walkable point |
 | Events | `events.ts` | Drought, heavy rain, cold snap, heatwave, wildfire, food boom / crash |
-| Interventions | `config.ts` | Points (start 40, max 100, +0.5 a day); six actions from 10 to 45 points with cooldowns |
+| Interventions | `config.ts` | Points (start 40, max 100, +0.5 a day); six helpful actions from 10 to 45 points and five stressors from 10 to 20, with cooldowns |
 | Selection | `selection.ts` | Bird predation by camouflage, exposure, tail and size; heat and cold stress by size and colour; fire; nest failure; activity |
 
 ### Events
@@ -66,6 +66,25 @@ Two ways to apply selection in the simulation:
 | Replant | 25 | Moderate | 3x plant regrowth and scar recovery in one habitat for 20 days |
 | Cut firebreaks | 30 | Moderate | Fire chance x0.3, spread x0.2 for 90 days |
 | Seed clouds | 45 | Major | +3 mm/day rain island-wide for 8 days (half during drought) |
+
+### Stressors (harsher conditions)
+
+The player can also make one habitat harder, to apply selection pressure on purpose. Like
+everything else here they change the island, never the skinks: survival and breeding shift,
+genes do not. Each one ends its helpful opposite in that habitat (and the reverse). Off when
+`EnvironmentOptions.stressors` is false (campaign scenario 1).
+
+| Action | Cost | Effect | Selects on |
+| --- | --- | --- | --- |
+| Let goats graze | 15 | Plant cover -25% of max at once, then held to 30% of normal (and eaten fast) for 30 days | Less food and shelter; barer, browner ground favours brown |
+| Dam the stream | 15 | Moisture pulled towards 0.06 for 30 days, rain soaks in at 30%, stream-fed floor ignored | Plants wilt, ground turns straw, dry nests fail |
+| Clear logs and brush | 15 | -0.3 shelter for 60 days | More bird attacks and heat and cold stress |
+| Trap out insects | 10 | Food x0.35 now, capacity x0.6 for 15 days | Food shortage; large skinks need 1.5x food |
+| Put up hawk perches | 20 | Bird hazard x2 for 60 days (`FitnessContext.birdPressure`) | Camouflage, size and tail against birds |
+
+The research log records every action on the timeline. For a stressor the journal also
+follows the skinks living in that habitat, and once it ends adds the survival comparison to
+the timeline note (and can unlock the natural selection discovery from it).
 
 ### Trade-offs (no trait wins everywhere)
 

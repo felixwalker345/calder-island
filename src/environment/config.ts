@@ -168,6 +168,8 @@ export const EVENT_EFFECTS = {
 export interface InterventionSpec {
   cost: number;
   tier: 'minor' | 'moderate' | 'major';
+  /** help: makes life easier. harm: a stressor the player applies to create selection pressure. */
+  effect: 'help' | 'harm';
   durationDays: number;
   cooldownDays: number;
   targetsHabitat: boolean;
@@ -177,29 +179,58 @@ export interface InterventionSpec {
 
 export const INTERVENTIONS: Record<InterventionKind, InterventionSpec> = {
   supplementFood: {
-    cost: 10, tier: 'minor', durationDays: 5, cooldownDays: 2, targetsHabitat: true,
+    cost: 10, tier: 'minor', effect: 'help', durationDays: 5, cooldownDays: 2, targetsHabitat: true,
     label: 'Scatter food', description: 'Adds food to one habitat now, and a little extra for five days.',
   },
   irrigate: {
-    cost: 15, tier: 'minor', durationDays: 15, cooldownDays: 5, targetsHabitat: true,
+    cost: 15, tier: 'minor', effect: 'help', durationDays: 15, cooldownDays: 5, targetsHabitat: true,
     label: 'Divert the stream', description: 'Keeps one habitat damp for fifteen days. Softens a drought there.',
   },
   buildShelter: {
-    cost: 20, tier: 'moderate', durationDays: 60, cooldownDays: 10, targetsHabitat: true,
+    cost: 20, tier: 'moderate', effect: 'help', durationDays: 60, cooldownDays: 10, targetsHabitat: true,
     label: 'Pile logs and stones', description: 'More cover in one habitat for sixty days: less heat, cold and bird risk for every skink there.',
   },
   restoreVegetation: {
-    cost: 25, tier: 'moderate', durationDays: 20, cooldownDays: 10, targetsHabitat: true,
+    cost: 25, tier: 'moderate', effect: 'help', durationDays: 20, cooldownDays: 10, targetsHabitat: true,
     label: 'Replant', description: 'Speeds plant regrowth in one habitat for twenty days. Helps after fire or drought.',
   },
   firebreak: {
-    cost: 30, tier: 'moderate', durationDays: 90, cooldownDays: 30, targetsHabitat: false,
+    cost: 30, tier: 'moderate', effect: 'help', durationDays: 90, cooldownDays: 30, targetsHabitat: false,
     label: 'Cut firebreaks', description: 'Lowers the chance and spread of wildfire for ninety days.',
   },
   seedClouds: {
-    cost: 45, tier: 'major', durationDays: 8, cooldownDays: 40, targetsHabitat: false,
+    cost: 45, tier: 'major', effect: 'help', durationDays: 8, cooldownDays: 40, targetsHabitat: false,
     label: 'Seed clouds', description: 'Extra rain over the whole island for eight days. Expensive.',
   },
+  // ---- stressors. They change the island, never the skinks: survival and breeding shift, genes do not.
+  graze: {
+    cost: 15, tier: 'moderate', effect: 'harm', durationDays: 30, cooldownDays: 10, targetsHabitat: true,
+    label: 'Let goats graze', description: 'Goats strip the plants in one habitat for thirty days: less food and cover, and browner, barer ground.',
+  },
+  drain: {
+    cost: 15, tier: 'moderate', effect: 'harm', durationDays: 30, cooldownDays: 10, targetsHabitat: true,
+    label: 'Dam the stream', description: 'Cuts the water to one habitat for thirty days. It dries out, plants wilt and eggs in dry nests fail.',
+  },
+  clearCover: {
+    cost: 15, tier: 'moderate', effect: 'harm', durationDays: 60, cooldownDays: 10, targetsHabitat: true,
+    label: 'Clear logs and brush', description: 'Removes hiding places in one habitat for sixty days: more bird attacks, and no shade or shelter from heat and cold.',
+  },
+  cullInsects: {
+    cost: 10, tier: 'minor', effect: 'harm', durationDays: 15, cooldownDays: 5, targetsHabitat: true,
+    label: 'Trap out insects', description: 'Takes most of the food from one habitat now, and it grows back slowly for fifteen days. Hungry skinks lay fewer eggs.',
+  },
+  hawkPerches: {
+    cost: 20, tier: 'moderate', effect: 'harm', durationDays: 60, cooldownDays: 15, targetsHabitat: true,
+    label: 'Put up hawk perches', description: 'Posts for birds of prey to hunt from in one habitat for sixty days. Skinks that stand out are caught far more often.',
+  },
+};
+
+/** Each helpful action and the stressor that undoes it. Using one ends the other in that habitat. */
+export const OPPOSITE: Partial<Record<InterventionKind, InterventionKind>> = {
+  supplementFood: 'cullInsects', cullInsects: 'supplementFood',
+  irrigate: 'drain', drain: 'irrigate',
+  buildShelter: 'clearCover', clearCover: 'buildShelter',
+  restoreVegetation: 'graze', graze: 'restoreVegetation',
 };
 
 export const INTERVENTION_EFFECTS = {
@@ -212,6 +243,23 @@ export const INTERVENTION_EFFECTS = {
   firebreakRateMultiplier: 0.3,
   firebreakSpreadMultiplier: 0.2,
   seedCloudsRain: 3,
+  /** Grazing: plant cover lost at once (share of the habitat's max), and the share of its normal target plants can reach while goats are in. */
+  grazeInstant: 0.25,
+  grazeTarget: 0.3,
+  /** Goats eat fast: plant cover falls at this rate (per day, share of the gap) instead of the slow natural decline. */
+  grazeDeclineRate: 0.1,
+  /** Damming: moisture is pulled down towards this ceiling (per day, share of the gap) and the habitat's stream-fed floor is ignored. */
+  drainMoistureCap: 0.06,
+  drainRate: 0.25,
+  /** Share of rain that still soaks in once the water is diverted away. */
+  drainInfiltration: 0.3,
+  /** Clearing: shelter taken away (the reverse of piling logs and stones). */
+  clearCoverLoss: 0.3,
+  /** Trapping: share of food left at once, and capacity while it lasts. */
+  cullFoodLeft: 0.35,
+  cullCapacity: 0.6,
+  /** Hawk perches: bird hazard multiplier in the habitat. */
+  perchPredation: 2,
 };
 
 export const POINTS = {

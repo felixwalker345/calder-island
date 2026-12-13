@@ -5,7 +5,7 @@ import { SimRng } from '../rng';
 const env = () => createEnvironment({ randomEvents: false, weatherNoise: false });
 
 describe('environment controls view', () => {
-  it('lists all six interventions with costs and the starting points', () => {
+  it('lists all eleven interventions (six helpful, five stressors) with costs and the starting points', () => {
     const c = buildControls(env());
     expect(c.interventions.map(i => i.kind)).toEqual(Object.keys(INTERVENTIONS));
     expect(c.points).toBe(40);
@@ -21,8 +21,13 @@ describe('environment controls view', () => {
     expect(irr.cooldownDaysLeft).toBe(INTERVENTIONS.irrigate.cooldownDays);
     expect(irr.cooldownFraction).toBeCloseTo(1);
     expect(irr.blocked).toMatch(/Ready again in 5 days/);
-    expect(c.active).toEqual([{ kind: 'irrigate', label: 'Divert the stream', habitat: 'grassland', habitatName: 'Grassland', daysLeft: 15 }]);
+    expect(c.active).toEqual([{ kind: 'irrigate', effect: 'help', label: 'Divert the stream', habitat: 'grassland', habitatName: 'Grassland', daysLeft: 15 }]);
     expect(c.habitats.find(h => h.id === 'grassland')!.irrigated).toBe(true);
+  });
+
+  it('words every stressor for the player', () => {
+    for (const k of ['graze', 'drain', 'clearCover', 'cullInsects', 'hawkPerches'] as const) expect(appliedText(k, 'grassland')).toMatch(/grassland/);
+    expect(refusalText('notAllowed', 'Let goats graze')).toMatch(/not part of this scenario/);
   });
 
   it('marks running and clashing sandbox events', () => {

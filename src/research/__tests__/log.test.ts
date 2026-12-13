@@ -81,3 +81,27 @@ describe('chart helpers', () => {
     expect(niceTicks(0, 200, 4)).toEqual([0, 50, 100, 150, 200]);
   });
 });
+
+describe('ResearchLog: player actions', () => {
+  it('puts actions on the timeline and adds the outcome of a stressor once it is judged', () => {
+    const env = createEnvironment({ interventionPoints: 100 });
+    const sim = new Simulation({ seed: 11 }, { env, fitness: environmentFitness });
+    const log = new ResearchLog();
+    log.observe(sim);
+    for (let i = 0; i < 10 * TICKS_PER_DAY; i++) sim.step();
+    log.observe(sim);
+    expect(env.applyIntervention({ kind: 'supplementFood', habitat: 'woodland' }).ok).toBe(true);
+    log.noteAction({ day: sim.day, kind: 'supplementFood', label: 'Scatter food', harsh: false, habitat: 'woodland', habitatName: 'Woodland', durationDays: 5 }, sim);
+    expect(env.applyIntervention({ kind: 'hawkPerches', habitat: 'grassland' }).ok).toBe(true);
+    log.noteAction({ day: sim.day, kind: 'hawkPerches', label: 'Put up hawk perches', harsh: true, habitat: 'grassland', habitatName: 'Grassland', durationDays: 60 }, sim);
+    const acts = log.moments.filter(m => m.kind === 'action');
+    expect(acts.map(m => [m.title, m.harsh])).toEqual([['Scatter food in the woodland', false], ['Put up hawk perches in the grassland', true]]);
+    expect(acts[1].detail).toMatch(/will compare who survived/);
+    for (let i = 0; i < 75 * TICKS_PER_DAY; i++) { sim.step(); if (i % 7 === 0) log.observe(sim); }
+    log.observe(sim);
+    expect(acts[1].detail).toMatch(/Result: /);
+    expect(acts[1].detail).not.toMatch(/will compare/);
+    // survives a save
+    expect(ResearchLog.fromJSON(log.toJSON()).moments.filter(m => m.kind === 'action')).toHaveLength(2);
+  });
+});
