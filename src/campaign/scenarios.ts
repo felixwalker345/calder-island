@@ -134,7 +134,7 @@ export const SCENARIOS: ScenarioDef[] = [
     daily: a => {
       if (a.marks.firstHatch || islandBorn(a) === 0) return;
       a.mark('firstHatch');
-      a.announce('The first hatchlings', 'Baby skinks have hatched on the island. Click one to see which parents it came from and which alleles it inherited.');
+      a.announce('The first hatchlings', 'Baby skinks have hatched on the island. Click one to see which parents it came from and which alleles it inherited.', { pause: true });
     },
     quiz: {
       question: 'Two green skinks have a brown hatchling. What does that tell you about the parents?',
@@ -148,15 +148,15 @@ export const SCENARIOS: ScenarioDef[] = [
     id: 'longDry', number: 2, title: 'The Long Dry Season', tagline: 'The rains are failing. The grass is turning to straw.',
     intro: [
       'Forecasters on the mainland warn of a dry year. Rainfall will fall well below normal, and a long drought is likely in summer.',
-      'You cannot make it rain for long, but you can help the skinks through. Watch which skinks survive best as the island turns brown.',
+      'You cannot make it rain for long, but you can help the skinks through. As food runs short, watch which skinks survive best: compare the large ones with the small.',
     ],
-    concepts: ['Natural selection', 'Camouflage', 'Changing trait frequencies'],
+    concepts: ['Natural selection', 'Body size and food', 'Changing trait frequencies'],
     setup: { founders: 30 },
     durationDays: 240,
     objectives: [
       surviveUntil(240),
       endWith(50),
-      traitShift('shift', 'dry', 0.1, 'See a trait become 10 points more or less common', 'Compare the skinks now with when the rains failed.'),
+      traitShift('shift', 'dry', 0.1, 'See a trait become 10 points more or less common', 'Compare the skinks now with when the rains failed. Body size is the trait to watch.'),
       neverBelow(20, 0),
     ],
     script: [
@@ -166,12 +166,12 @@ export const SCENARIOS: ScenarioDef[] = [
       { day: 200, run: a => { a.env.setClimateBias({ rain: 0 }); a.announce('The rains return', 'Clouds roll in from the west. The island will slowly green again.'); } },
     ],
     quiz: {
-      question: 'In a long drought, brown skinks often become more common. What is the best explanation?',
-      options: ['Skinks turned brown to blend in with the dry grass', 'Brown skinks were harder for birds to spot, so more survived to breed', 'The drought caused mutations to brown', 'Green skinks chose not to breed'],
+      question: 'In a long drought, small skinks often become more common. What is the best explanation?',
+      options: ['Skinks shrank so that they needed less food', 'Small skinks need less food, so more of them survived the hungry months to breed', 'The drought caused mutations to small', 'Large skinks chose not to breed'],
       answer: 1,
-      explain: 'No skink changed its colour. On straw-coloured ground, brown skinks were spotted less often, so they left more offspring. Their alleles became more common: that is natural selection.',
+      explain: 'No skink changed its size. A large skink needs about half as much food again as a small one, so when food ran short, more large skinks starved. More small skinks lived to breed, so the small allele (l) became more common: that is natural selection.',
     },
-    reward: { title: 'Field note: selection', text: 'Selection acts on what already exists. The environment changes which skinks survive and breed, and so which alleles are passed on. No trait is best everywhere: green does better when the island is lush.' },
+    reward: { title: 'Field note: selection', text: 'Selection acts on what already exists. The environment changes which skinks survive and breed, and so which alleles are passed on. No trait is best everywhere: when food is plentiful, large skinks lay more eggs and can come out ahead. Colour matters too, as brown hides better on straw, but its effect is weaker here and does not show in every run.' },
   },
   {
     id: 'bottleneck', number: 3, title: 'Population Bottleneck', tagline: 'A cyclone is coming. Not everyone will make it.',

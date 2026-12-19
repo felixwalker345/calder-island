@@ -48,6 +48,20 @@ describe('campaign run', () => {
     stepDays(r, 7);
     expect(r.campaign!.status).toBe('failed');
     expect(r.campaign!.failure).toMatch(/reach 999 skinks/);
+    // the closing question can still be answered, but a loss earns no leaf and opens nothing
+    const c = r.campaign!;
+    c.answerQuiz(c.def.quiz.answer);
+    expect(c.quizAnswer).toBe(c.def.quiz.answer);
+    expect(c.stars()).toEqual({ survived: false, bonus: false, quiz: null });
+    expect(c.starCount()).toBe(0);
+  });
+
+  it('scenario 1 pauses for the first hatchlings so the player can inspect one', () => {
+    const r = createRun(5, scenarioById('newBeginning')!);
+    r.campaign!.begin();
+    let paused: { title: string } | undefined;
+    for (let d = 0; d < 120 && !paused; d++) { stepDays(r, 1); paused = r.campaign!.drainNotices().find(n => n.pause); }
+    expect(paused?.title).toBe('The first hatchlings');
   });
 
   it('runs scripted steps on their day and reports extinction', () => {

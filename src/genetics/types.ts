@@ -40,7 +40,7 @@ export type Trait = keyof Phenotype;
 
 /** Which trait each locus controls, and its dominant / recessive forms. */
 export const LOCUS_INFO = {
-  G: { trait: "colour", gene: "Pigmentation", dominant: "green", recessive: "brown" },
+  G: { trait: "colour", gene: "Colour", dominant: "green", recessive: "brown" },
   L: { trait: "size", gene: "Body size", dominant: "large", recessive: "small" },
   T: { trait: "tail", gene: "Tail length", dominant: "long", recessive: "short" },
 } as const satisfies Record<Locus, { trait: Trait; gene: string; dominant: string; recessive: string }>;
