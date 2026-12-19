@@ -23,7 +23,7 @@ export function readPopulation(sim: Simulation): PopulationReading {
   };
 }
 
-export interface CampaignNotice { title: string; text: string }
+export interface CampaignNotice { title: string; text: string; pause?: boolean }
 
 /** JSON-safe CampaignRun state for saves. The scenario itself is looked up again by id. */
 export interface SavedCampaignRun {
@@ -107,13 +107,14 @@ export class CampaignRun {
     if (this.marks.after) this.setFlag('researchAfterCyclone');
   }
 
-  answerQuiz(i: number): void { if (this.quizAnswer == null && this.status === 'won') this.quizAnswer = i; }
+  /** The closing question can be answered after a win or a loss; only a win earns its leaf. */
+  answerQuiz(i: number): void { if (this.quizAnswer == null && (this.status === 'won' || this.status === 'failed')) this.quizAnswer = i; }
 
   drainNotices(): CampaignNotice[] { const n = this.notices; this.notices = []; return n; }
 
   stars(): { survived: boolean; bonus: boolean; quiz: boolean | null } {
     const bonus = this.def.objectives.filter(o => o.kind === 'bonus').every(o => this.status_(o.id)?.done);
-    return { survived: this.status === 'won', bonus: this.status === 'won' && bonus, quiz: this.quizAnswer == null ? null : this.quizAnswer === this.def.quiz.answer };
+    return { survived: this.status === 'won', bonus: this.status === 'won' && bonus, quiz: this.quizAnswer == null || this.status !== 'won' ? null : this.quizAnswer === this.def.quiz.answer };
   }
 
   starCount(): number { const s = this.stars(); return (s.survived ? 1 : 0) + (s.bonus ? 1 : 0) + (s.quiz ? 1 : 0); }
@@ -165,7 +166,7 @@ export class CampaignRun {
       peakSince: d => Math.max(self.reading.population, ...self.pops.slice(Math.max(0, d))),
       lowSince: d => Math.min(self.reading.population, ...self.pops.slice(Math.max(0, d))),
       mark: name => { self.marks[name] = { ...self.reading }; },
-      announce: (title, text) => { self.notices.push({ title, text }); self.log.note(title, text); },
+      announce: (title, text, opts) => { self.notices.push({ title, text, ...(opts?.pause ? { pause: true } : {}) }); self.log.note(title, text); },
     };
     return ctx;
   }

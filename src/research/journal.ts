@@ -67,7 +67,8 @@ const ENV_NAME: Record<EnvEventKind, string> = {
 
 // ------------------------------------------------------------------ tuning
 /** Selection: smallest group compared, and how clear the survival gap must be. */
-const SEL_MIN_GROUP = 8, SEL_MIN_DEATHS = 4, SEL_MIN_GAP = 0.1, SEL_MIN_Z = 2;
+/** z 2.4, not 2: three genes are tested in every stretch, so chance alone must clear about 1 in 60, not 1 in 20 per gene. */
+const SEL_MIN_GROUP = 8, SEL_MIN_DEATHS = 4, SEL_MIN_GAP = 0.1, SEL_MIN_Z = 2.4;
 /** Deaths are still counted this many days after an event ends (starvation lags). */
 const EVENT_AFTERMATH = 10;
 /** Adaptation: rise of the favoured allele, at least one generation later. */
@@ -200,8 +201,9 @@ export class Journal {
     if (!LOCI.every(fromParents)) return;
 
     if (!this.has('inheritance')) {
-      // prefer a gene where the parents differ, so the mix is visible
-      const l = LOCI.find(x => locusToString(mum.genotype, x) !== locusToString(dad.genotype, x)) ?? 'G';
+      // prefer a gene where the parents differ and the hatchling got a different allele from each, so the mix is visible
+      const differ = (x: Locus) => locusToString(mum.genotype, x) !== locusToString(dad.genotype, x);
+      const l = LOCI.find(x => differ(x) && kid.genotype[x][0] !== kid.genotype[x][1]) ?? LOCI.find(differ) ?? 'G';
       const [m, f] = kid.genotype[l];
       this.add({
         id: 'inheritance', day, title: `Skink ${no(kid.id)} got one allele from each parent`,

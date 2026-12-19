@@ -207,6 +207,7 @@ export function ScenarioResult({ game, c, onReview }: { game: Game; c: CampaignV
           <h2 id="res-h">Not this time</h2>
           <p>The skinks survived, but the scenario's goals were not all met.</p>
           <p className="fail">{c.failure}</p>
+          <Quiz game={game} c={c} />
           <div className="row">
             <button className="secondary" onClick={() => game.toTitle()}>Main menu</button>
             <button className="secondary" onClick={onReview}>Look at the island</button>
@@ -216,7 +217,7 @@ export function ScenarioResult({ game, c, onReview }: { game: Game; c: CampaignV
       </div>
     );
   }
-  const q = s.quiz, answered = c.quizAnswer != null;
+  const answered = c.quizAnswer != null;
   return (
     <div className="scrim">
       <div className="card modal result" role="dialog" aria-modal="true" aria-labelledby="res-h">
@@ -227,20 +228,7 @@ export function ScenarioResult({ game, c, onReview }: { game: Game; c: CampaignV
           <li className={c.stars.bonus ? 'on' : ''}><Leaf on={c.stars.bonus} />{c.stars.bonus ? 'Every bonus goal met' : 'Some bonus goals missed'}</li>
           <li className={c.stars.quiz ? 'on' : ''}><Leaf on={!!c.stars.quiz} />{answered ? (c.stars.quiz ? 'Question answered correctly' : 'Question answered') : 'Answer the question below'}</li>
         </ul>
-        <fieldset className="quiz">
-          <legend>{q.question}</legend>
-          {q.options.map((opt, i) => {
-            const state = !answered ? '' : i === q.answer ? ' right' : i === c.quizAnswer ? ' wrong' : ' dim';
-            return <button key={i} className={'qo' + state} disabled={answered} aria-pressed={c.quizAnswer === i} onClick={() => game.answerQuiz(i)}>{opt}</button>;
-          })}
-          {answered && <p className="explain" role="status">{q.explain}</p>}
-        </fieldset>
-        {answered && (
-          <aside className="fieldnote">
-            <h3>{s.reward.title}</h3>
-            <p>{s.reward.text}</p>
-          </aside>
-        )}
+        <Quiz game={game} c={c} />
         <div className="row">
           <span className="total"><Leaves n={leaves} label /></span>
           <button className="secondary" onClick={() => game.toTitle()}>Main menu</button>
@@ -249,6 +237,29 @@ export function ScenarioResult({ game, c, onReview }: { game: Game; c: CampaignV
         </div>
       </div>
     </div>
+  );
+}
+
+/** The scenario's closing question and field note. Shown after a loss too, so every player meets the idea; only a win earns the leaf. */
+function Quiz({ game, c }: { game: Game; c: CampaignView }) {
+  const q = c.scenario.quiz, answered = c.quizAnswer != null;
+  return (
+    <>
+      <fieldset className="quiz">
+        <legend>{q.question}</legend>
+        {q.options.map((opt, i) => {
+          const state = !answered ? '' : i === q.answer ? ' right' : i === c.quizAnswer ? ' wrong' : ' dim';
+          return <button key={i} className={'qo' + state} disabled={answered} aria-pressed={c.quizAnswer === i} onClick={() => game.answerQuiz(i)}>{opt}</button>;
+        })}
+        {answered && <p className="explain" role="status">{q.explain}</p>}
+      </fieldset>
+      {answered && (
+        <aside className="fieldnote">
+          <h3>{c.scenario.reward.title}</h3>
+          <p>{c.scenario.reward.text}</p>
+        </aside>
+      )}
+    </>
   );
 }
 

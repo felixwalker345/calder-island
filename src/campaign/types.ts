@@ -44,7 +44,8 @@ export interface ScenarioContext {
 export interface ScenarioActions extends ScenarioContext {
   mark(name: string): void;
   /** Tell the player (toast) and record the moment for the summary. */
-  announce(title: string, text: string): void;
+  /** Show a notice. `pause` stops the clock so the player cannot miss something they must act on. */
+  announce(title: string, text: string, opts?: { pause?: boolean }): void;
 }
 
 export interface ObjectiveStatus {
