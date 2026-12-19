@@ -240,7 +240,7 @@ export class Game {
   /** Turns campaign notices into toasts and pauses when a scenario ends. */
   private readCampaign() {
     const c = this.campaign; if (!c) return;
-    for (const n of c.drainNotices()) this.toast(`${n.title}: ${n.text}`, 'info');
+    for (const n of c.drainNotices()) { this.toast(`${n.title}: ${n.text}`, 'info'); if (n.pause && this.speed) { this.speed = 0; this.publish(); } }
     if (c.status !== this.campaignStatus) {
       this.campaignStatus = c.status;
       if (c.status === 'won') { this.progress = recordResult(c.def.id, c.starCount()); this.speed = 0; sound.cue('won'); }

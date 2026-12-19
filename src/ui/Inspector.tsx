@@ -42,7 +42,7 @@ export function Inspector({ game, ui, onCompare }: { game: Game; ui: UiState; on
       <table>
         <thead><tr><th>Gene</th><th className="c">Genotype</th><th className="r">Phenotype</th>{verdicts && <th className="r">Here</th>}</tr></thead>
         <tbody>
-          <tr><td>Pigmentation</td><td className="g">{pair(o.genotype.G)}</td><td className="r"><span className={'sw ' + ph.colour} />{ph.colour === 'green' ? 'Green' : 'Brown'}</td>{verdicts && <FitCell f={fit('G')!} />}</tr>
+          <tr><td>Colour</td><td className="g">{pair(o.genotype.G)}</td><td className="r"><span className={'sw ' + ph.colour} />{ph.colour === 'green' ? 'Green' : 'Brown'}</td>{verdicts && <FitCell f={fit('G')!} />}</tr>
           <tr><td>Body size</td><td className="g">{pair(o.genotype.L)}</td><td className="r">{ph.size === 'large' ? 'Large' : 'Small'}</td>{verdicts && <FitCell f={fit('L')!} />}</tr>
           <tr><td>Tail length</td><td className="g">{pair(o.genotype.T)}</td><td className="r">{ph.tail === 'long' ? 'Long' : 'Short'}</td>{verdicts && <FitCell f={fit('T')!} />}</tr>
         </tbody>

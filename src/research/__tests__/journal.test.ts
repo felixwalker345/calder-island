@@ -38,6 +38,15 @@ describe('Journal: individual discoveries', () => {
     expect(j.unseen).toBe(1);
   });
 
+  it('picks a gene where the hatchling visibly got a different allele from each parent', () => {
+    // colour: GG x Gg gave GG (no visible mix); size: LL x ll gave Ll (one from each)
+    const mum = skink(1, 'GGLLTT'), dad = skink(2, 'GgllTT');
+    const kid = skink(3, 'GGLlTT', { motherId: 1, fatherId: 2, stage: 'hatchling', generation: 1 });
+    const j = new Journal();
+    j.onEvent({ kind: 'birth', day: 20, id: 3, motherId: 1, fatherId: 2 }, world([mum, dad, kid]), undefined);
+    expect(j.entries.find(x => x.id === 'inheritance')!.evidence).toContain('inherited L from its mother and l from its father');
+  });
+
   it('only shows dominance when two parents showing the dominant form have a recessive hatchling', () => {
     const j = new Journal();
     const mum = skink(1, 'GgLLTT'), dad = skink(2, 'GgLLTT');
